@@ -6,14 +6,25 @@
  * channel_values keeps a row a channel: when its newest value was recorded,
  * that value, its count, min and max over every stored drive, and whether
  * it only ever goes up (`rises`: an odometer, a counter). A drive's
- * channels are brought up to date when its series are stored; the whole
- * table is built the first time it's asked for and found empty.
+ * channels are marked when its series are stored (values_dirty) and brought
+ * up to date VALUES_CHUNK at a time on later requests (drainValues: each
+ * board check-in and each read of the table); the whole table is built the
+ * first time it's asked for and found empty.
+ *
+ * Not in the upload itself: bringing a channel up to date reads every stored
+ * piece of it, and a sweep file's 5,600 channels across 260 drives was half
+ * a million rows, enough for D1 to refuse everything for a few seconds
+ * ("overloaded", 30 Nov), the board's check-ins and the pages' reads too.
  */
 
 export const VALUES_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS channel_values (channel TEXT PRIMARY KEY, t REAL, value REAL,
      n INTEGER, lo REAL, hi REAL, drives INTEGER, rises INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS values_dirty (channel TEXT PRIMARY KEY)`,
 ];
+
+/** Channels brought up to date a request: a few hundred pieces each at most. */
+export const VALUES_CHUNK = 150;
 
 // Which rule the rows were worked out by (logger_settings "values_rule"):
 // raised when `refresh` changes, so the table is built again under it.
@@ -97,16 +108,38 @@ export async function backfillPieces(env, after = 0) {
 
 /** Bring these channels' rows up to date (a channel with no series left loses its row). */
 export async function refreshValues(env, names) {
+  await env.DB.batch(refreshing(env, names));
+}
+
+function refreshing(env, names) {
   const list = JSON.stringify([...new Set(names)]);
-  await env.DB.batch([
+  return [
     env.DB.prepare("DELETE FROM channel_values WHERE channel IN (SELECT value FROM json_each(?))")
       .bind(list),
     env.DB.prepare(refresh("s.channel IN (SELECT value FROM json_each(?))")).bind(list),
-  ]);
+  ];
 }
 
 const COLUMNS = ["t", "value", "n", "lo", "hi", "drives", "rises"];
 const short = (v) => (typeof v === "number" && Number.isFinite(v) ? +v.toPrecision(9) : null);
+
+/** Mark these channels to be brought up to date (drainValues). */
+export function markValues(env, names) {
+  return env.DB.prepare("INSERT OR IGNORE INTO values_dirty (channel) SELECT value FROM json_each(?)")
+    .bind(JSON.stringify([...new Set(names)]));
+}
+
+/** Bring up to `limit` marked channels up to date: how many it did. */
+export async function drainValues(env, limit = VALUES_CHUNK) {
+  const r = await env.DB.prepare("SELECT channel FROM values_dirty LIMIT ?").bind(limit).all();
+  const names = (r.results || []).map((x) => x.channel);
+  if (!names.length) return 0;
+  // One transaction: a channel marked again while this runs stays marked.
+  await env.DB.batch([env.DB.prepare(
+    "DELETE FROM values_dirty WHERE channel IN (SELECT value FROM json_each(?))")
+    .bind(JSON.stringify(names)), ...refreshing(env, names)]);
+  return names.length;
+}
 
 /** {columns, values: {channel: [t (UTC seconds), value, n, lo, hi, drives, rises (0/1)]}}. */
 export async function getValues(env) {
@@ -114,7 +147,9 @@ export async function getValues(env) {
     "SELECT channel, t, value, n, lo, hi, drives, rises FROM channel_values").all();
   let rows = (await read()).results || [];
   if (!rows.length) {
-    await env.DB.prepare(refresh("1")).run();
+    await env.DB.batch([env.DB.prepare(refresh("1")), env.DB.prepare("DELETE FROM values_dirty")]);
+    rows = (await read()).results || [];
+  } else if (await drainValues(env)) {
     rows = (await read()).results || [];
   }
   const values = {};

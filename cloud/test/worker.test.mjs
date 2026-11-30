@@ -7,6 +7,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 
+import { drainValues } from "../src/values.js";
 import worker, { handle, healthTool, logWindow, parseCsv, resetJwksCache, rpc, safeKey, TOOLS }
   from "../src/worker.js";
 
@@ -1994,4 +1995,27 @@ test("board_command over MCP: delete and format only once confirmed, and only fo
   const read = (await rpc(env, { jsonrpc: "2.0", id: 2, method: "tools/call",
     params: { name: "board_commands", arguments: {} } })).result;
   assert.equal(JSON.parse(read.content[0].text).commands[0].kind, "format");
+});
+
+test("a logger upload leaves its channels' values to later requests, a few at a time", async () => {
+  // Units from the app's series before channel_units existed: filled once.
+  env.DB.db.exec(`CREATE TABLE series (drive TEXT NOT NULL, channel TEXT NOT NULL, t0 REAL NOT NULL,
+    t1 REAL NOT NULL, n INTEGER NOT NULL, unit TEXT, min REAL, max REAL, mean REAL,
+    approx INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL, PRIMARY KEY (drive, channel, t0))`);
+  env.DB.db.prepare("INSERT INTO series VALUES ('app.csv', 'INMOT', 0, 1, 1, 'rpm', 1, 1, 1, 0, ?)")
+    .run("[[0,1]]");
+  await call("PUT", "/api/files/logger/2026-10-25_07-00-00.csv", { body: LOGGER_CSV });
+  const units = Object.fromEntries((await toolData("list_channels")).channels
+    .map((c) => [c.channel, c.unit]));
+  assert.equal(units["INMOT@0x13"], "rpm");
+  const dirty = () => env.DB.db.prepare("SELECT COUNT(*) AS n FROM values_dirty").get().n;
+  assert.equal(dirty(), 3);                                   // INMOT, INMOT@0x13, IUIBS
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM channel_values").get().n, 0);
+  assert.equal(await drainValues(env, 2), 2);
+  assert.equal(dirty(), 1);
+  // A board check-in does the rest.
+  await call("POST", "/api/logger/heartbeat", { body: JSON.stringify({ boot: 1 }) });
+  assert.equal(dirty(), 0);
+  assert.deepEqual(env.DB.db.prepare("SELECT channel FROM channel_values ORDER BY channel").all()
+    .map((x) => x.channel), ["INMOT", "INMOT@0x13", "IUIBS"]);
 });

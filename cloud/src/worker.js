@@ -59,7 +59,8 @@ import { LOGGER_PAGE } from "./loggerpage.js";
 import { absentInNotes, beatSweep, cancelSweep, CHECK, checkList, getSweep, identifiers,
   ingestCheck, markAbsent, requestSweep } from "./sweep.js";
 import { tanks } from "./tanks.js";
-import { backfillPieces, getValues, migrateValues, pieceStats, refreshValues, VALUES_SCHEMA }
+import { backfillPieces, drainValues, getValues, markValues, migrateValues, pieceStats,
+  VALUES_SCHEMA }
   from "./values.js";
 import { DETAILS, DETAILS_SCHEMA, ingestDetails, withDetails } from "./faultdetails.js";
 import { excludeDrive, HEALTH_SCHEMA, healthDetail, healthOverview, levelOf, rebuildHealth,
@@ -388,6 +389,9 @@ export const SCHEMA = [
   ...LOGGER_SCHEMA,
   // Each channel's newest value and range, for the logger page (values.js).
   ...VALUES_SCHEMA,
+  // Each channel's unit as the app sent it, for the logger's series
+  // (knownUnits): looking it up in series read every stored piece.
+  `CREATE TABLE IF NOT EXISTS channel_units (channel TEXT PRIMARY KEY, unit TEXT NOT NULL)`,
   ...DETAILS_SCHEMA,
   // A change to the board's settings from the Board tab (boardsettings.js).
   ...BOARD_SETTINGS_SCHEMA,
@@ -420,9 +424,13 @@ async function putSeries(env, drive, body) {
   await ensureSchema(env);
   const old = await env.DB.prepare("SELECT DISTINCT channel FROM series WHERE drive = ?")
     .bind(drive).all();
+  const units = {};
+  for (const c of chunks) if (c.unit) units[c.name] = String(c.unit);
+  stmts.push(env.DB.prepare(`INSERT OR REPLACE INTO channel_units (channel, unit)
+    SELECT key, value FROM json_each(?)`).bind(JSON.stringify(units)));
+  stmts.push(markValues(env, (old.results || []).map((x) => x.channel)
+    .concat(chunks.map((c) => c.name))));
   await env.DB.batch(stmts);
-  await refreshValues(env, (old.results || []).map((x) => x.channel)
-    .concat(chunks.map((c) => c.name)));
   return { drive, channels: new Set(chunks.map((c) => c.name)).size, chunks: chunks.length,
     health: await healthAfter(env, drive) };
 }
@@ -618,6 +626,12 @@ async function ensureSchema(env) {
       env.DB.prepare(`ALTER TABLE series ADD COLUMN ${c}`)));
   }
   await migrateValues(env);
+  // channel_units from before: filled once from the units in series.
+  const unit = await env.DB.prepare("SELECT 1 FROM channel_units LIMIT 1").all();
+  if (!(unit.results || []).length) {
+    await env.DB.prepare(`INSERT OR IGNORE INTO channel_units (channel, unit)
+      SELECT channel, MAX(unit) FROM series WHERE unit != '' GROUP BY channel`).run();
+  }
   schemaReady.add(env.DB);
 }
 
@@ -669,8 +683,7 @@ async function putHistory(env, body) {
 async function knownUnits(env, names) {
   const base = (n) => (n.endsWith(BANK2) ? n.slice(0, -BANK2.length) : n);
   const r = await env.DB.prepare(
-    `SELECT channel, MAX(unit) AS unit FROM series WHERE unit != '' AND channel IN
-     (SELECT value FROM json_each(?)) GROUP BY channel`)
+    `SELECT channel, unit FROM channel_units WHERE channel IN (SELECT value FROM json_each(?))`)
     .bind(JSON.stringify([...new Set(names.map(base))])).all();
   const units = Object.fromEntries((r.results || []).map((x) => [x.channel, x.unit]));
   return Object.fromEntries(names.map((n) => [n, units[base(n)] || ""]));
@@ -680,6 +693,10 @@ async function knownUnits(env, names) {
 // channels: chunks go in many at a time, as one JSON parameter unpacked by
 // json_each, up to this many bytes a statement.
 const INSERT_BYTES = 400000;
+// A pause between them: a sweep file is several MB, and sent all at once D1
+// refused everything else for a few seconds ("overloaded").
+const INSERT_PAUSE_MS = 250;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function insertMany(env, drive, approx, json) {
   return env.DB.prepare(
@@ -720,9 +737,11 @@ async function ingestLog(env, key, bytes) {
     (SELECT value FROM json_each(?))`).bind(drive, JSON.stringify(series.names)).run();
   // A channel's JSON is made as it's needed and sent a few hundred KB at a
   // time, to keep within the Worker's memory and D1's query count.
-  let channels = 0, part = [], partBytes = 0;
+  let channels = 0, part = [], partBytes = 0, sent = 0;
   const send = async () => {
-    if (part.length) await insertMany(env, drive, series.approx, `[${part.join(",")}]`).run();
+    if (!part.length) return;
+    if (sent++) await pause(INSERT_PAUSE_MS);
+    await insertMany(env, drive, series.approx, `[${part.join(",")}]`).run();
     part = [];
     partBytes = 0;
   };
@@ -739,7 +758,7 @@ async function ingestLog(env, key, bytes) {
     channels++;
   }
   await send();
-  await refreshValues(env, series.names);
+  await markValues(env, series.names).run();
   // The summary from both files once both are here.
   const obj = await env.FILES.get(sweep ? drive : drive.slice(0, -".csv".length) + SWEEP);
   let other = null;
@@ -2013,6 +2032,12 @@ export async function handle(request, env, fetcher = fetch) {
     }
     try {
       const stored = await putBeat(env, body);
+      // A few channels' newest values a check-in (values.js), never failing it.
+      try {
+        await drainValues(env);
+      } catch (e) {
+        logError("values", e);
+      }
       return json({ ok: true, ...stored, ...(await beatSweep(env, body)),
         ...(await beatSettings(env, body, role, auth.who)), ...(await beatCommand(env, body, role)) });
     } catch (e) {
