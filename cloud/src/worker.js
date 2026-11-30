@@ -434,9 +434,23 @@ async function healthAfter(env, drive) {
     const h = await updateHealth(env, drive);
     return { warm_min: +(h.warm_s / 60).toFixed(1), scored: h.kept };
   } catch (e) {
-    console.error(e);
+    logError("health " + drive, e);
     return { error: String(e.message || e) };
   }
+}
+
+/** An error in the Workers logs: what failed and its message as well as the
+ * stack (logged bare, only the stack's "at" lines reached the logs). */
+export function logError(where, e) {
+  console.error({ where, message: String((e && e.message) || e),
+    stack: e && e.stack ? String(e.stack) : null });
+}
+
+/** A failure that's D1 (or the network to it) having a bad moment, not the
+ * file or the code: worth the sender trying again. */
+export function transientError(e) {
+  return /D1_|network connection lost|storage (operation|caused)|overloaded|reset because|timed? ?out/i
+    .test(String((e && e.message) || e));
 }
 
 /** The statement storing one chunk whose data is already JSON (`json`). */
@@ -689,7 +703,14 @@ async function ingestLog(env, key, bytes) {
   if (!isDriveLog(bytes)) return { processed: false, reason: "not a drive log" };
   const drive = driveKey(key), sweep = drive !== key;
   const now = Date.now() / 1000;
-  const log = readLog(bytes);
+  let log;
+  try {
+    log = readLog(bytes);
+  } catch (e) {
+    // A header and nothing after (the board reset at the crank): nothing to
+    // keep, and nothing for the sender to try again.
+    return { processed: false, reason: String(e.message || e) };
+  }
   const series = buildSeries(log, now);
   await ensureSchema(env);
   const units = await knownUnits(env, series.names);
@@ -757,11 +778,16 @@ const RESUMMARIZE_BATCH = 5;
 /** Work out stored logger drives' rows again from their files (after the
  * summary learns something new), RESUMMARIZE_BATCH a request, by file name
  * after `after`: {done: [{file, start}], next} (next: null when finished).
- * A log without a clock keeps the upload time it was stored with. */
+ * A log without a clock keeps the upload time it was stored with. Drives
+ * with series but no row (an upload that failed after its series went in)
+ * get theirs. */
 async function resummarize(env, after) {
   await ensureSchema(env);
-  const r = await env.DB.prepare(`SELECT file, data FROM drives WHERE source = 'logger'
-    AND file > ? ORDER BY file LIMIT ?`).bind(after || "", RESUMMARIZE_BATCH).all();
+  const r = await env.DB.prepare(`SELECT f.file, d.data FROM
+    (SELECT file FROM drives WHERE source = 'logger' AND file > ?1
+     UNION SELECT DISTINCT drive AS file FROM series WHERE drive LIKE 'logger/%' AND drive > ?1)
+    f LEFT JOIN drives d ON d.source = 'logger' AND d.file = f.file
+    ORDER BY f.file LIMIT ?2`).bind(after || "", RESUMMARIZE_BATCH).all();
   const done = [];
   for (const { file, data } of r.results || []) {
     const logs = [];
@@ -778,7 +804,7 @@ async function resummarize(env, after) {
       if (t && (uploaded === null || t > uploaded)) uploaded = t;
     }
     if (!logs.length) {
-      done.push({ file, start: JSON.parse(data).start, skipped: "no file" });
+      done.push({ file, start: data ? JSON.parse(data).start : null, skipped: "no file" });
       continue;
     }
     const row = await storeDriveRow(env, file, logs, uploaded ?? Date.now() / 1000);
@@ -1624,7 +1650,7 @@ export async function rpc(env, msg, who) {
         if (text.length > MAX_TEXT) text = text.slice(0, MAX_TEXT) + " ...(cut)";
         return reply({ content: [{ type: "text", text }], isError: false });
       } catch (e) {
-        if (!(e instanceof ToolError)) console.error(e);
+        if (!(e instanceof ToolError)) logError("mcp " + p.name, e);
         return reply({ content: [{ type: "text", text: String(e.message || e) }], isError: true });
       }
     }
@@ -2130,6 +2156,30 @@ export async function handle(request, env, fetcher = fetch) {
   if (url.pathname === "/api/logger/resummarize" && request.method === "POST") {
     return json(await resummarize(env, url.searchParams.get("after")));
   }
+  // A logger file already in R2 taken in again, as if just uploaded: its
+  // series, the drive's row and its health (one that failed part way).
+  if (url.pathname === "/api/logger/reingest" && request.method === "POST") {
+    const key = url.searchParams.get("key") || "";
+    if (!key.startsWith(LOGGER) || !key.endsWith(".csv") || key.includes("..")) {
+      return json({ error: "key: a logger drive file (logger/....csv)" }, 400);
+    }
+    const obj = await env.FILES.get(key);
+    if (!obj) return json({ error: "not found" }, 404);
+    const bytes = new Uint8Array(await obj.arrayBuffer());
+    try {
+      if (key.endsWith(FAULTS)) {
+        return json({ key, ...(await ingestFaults(env, key, new TextDecoder().decode(bytes))) });
+      }
+      if (key.endsWith(DETAILS) || key.endsWith(CHECK)) {
+        return json({ error: "only drive logs and fault reads" }, 400);
+      }
+      return json({ key, ...(await ingestLog(env, key, bytes)) });
+    } catch (e) {
+      logError("reingest " + key, e);
+      return json({ key, processed: false, reason: String(e.message || e) },
+        transientError(e) ? 503 : 500);
+    }
+  }
   if (url.pathname === "/api/logger/values/backfill" && request.method === "POST") {
     await ensureSchema(env);
     return json(await backfillPieces(env, url.searchParams.get("after")));
@@ -2208,7 +2258,13 @@ export async function handle(request, env, fetcher = fetch) {
         }
         return json({ ...stored, ...(await ingestLog(env, key, new Uint8Array(data))) });
       } catch (e) {
-        console.error(e);
+        logError("ingest " + key, e);
+        // D1 failing for a moment left the drive without its series or row
+        // (23-29 Nov): a 503 has the board send the file again (it skips it
+        // and tries later); a 200 would have it give the file up.
+        if (transientError(e)) {
+          return json({ error: "try again", reason: String(e.message || e) }, 503);
+        }
         return json({ ...stored, processed: false, reason: String(e.message || e) });
       }
     }
@@ -2231,7 +2287,7 @@ export default {
     try {
       return await handle(request, env);
     } catch (e) {
-      console.error(e);
+      logError(request.method + " " + new URL(request.url).pathname, e);
       return json({ error: "internal error" }, 500);
     }
   },

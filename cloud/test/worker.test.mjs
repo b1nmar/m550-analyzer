@@ -449,6 +449,53 @@ test("logger uploads that aren't drive logs are stored and say why", async () =>
   assert.deepEqual((await toolData("drive_history")).drives, []);
 });
 
+test("D1 failing during a log's upload: a 503, so the board sends it again", async () => {
+  const prepare = env.DB.prepare.bind(env.DB);
+  let fail = 1;
+  env.DB.prepare = (sql) => {
+    if (fail && /INTO drives/.test(sql)) {
+      fail--;
+      throw new Error("D1_ERROR: Network connection lost.");
+    }
+    return prepare(sql);
+  };
+  const errors = [], was = console.error;
+  console.error = (x) => errors.push(x);
+  let r;
+  try {
+    r = await call("PUT", "/api/files/logger/2026-10-25_07-00-00.csv", { body: LOGGER_CSV });
+  } finally {
+    console.error = was;
+  }
+  assert.equal(r.status, 503);
+  // The log says what failed, not only where.
+  assert.match(errors[0].message, /Network connection lost/);
+  assert.match(errors[0].where, /2026-10-25_07-00-00/);
+  const again = await (await call("PUT", "/api/files/logger/2026-10-25_07-00-00.csv",
+    { body: LOGGER_CSV })).json();
+  assert.equal(again.processed, true);
+  assert.equal((await toolData("drive_history")).drives.length, 1);
+});
+
+test("a drive whose upload failed part way: put right from its file in R2", async () => {
+  await call("PUT", "/api/files/logger/2026-10-25_07-00-00.csv", { body: LOGGER_CSV });
+  // Its series went in, its row didn't (23-29 Nov).
+  env.DB.db.prepare("DELETE FROM drives").run();
+  let r = await (await call("POST", "/api/logger/resummarize")).json();
+  assert.deepEqual(r.done.map((d) => d.file), ["logger/2026-10-25_07-00-00.csv"]);
+  assert.equal((await toolData("drive_history")).drives.length, 1);
+  // Neither series nor row: taken in again from R2.
+  env.DB.db.prepare("DELETE FROM drives").run();
+  env.DB.db.prepare("DELETE FROM series").run();
+  r = await (await call("POST", "/api/logger/reingest?key=logger/2026-10-25_07-00-00.csv")).json();
+  assert.equal(r.processed, true);
+  assert.equal(r.channels, 3);
+  assert.equal((await toolData("drive_history")).drives.length, 1);
+  assert.equal((await call("POST", "/api/logger/reingest?key=logger/none.csv")).status, 404);
+  assert.equal((await call("POST", "/api/logger/reingest?key=n63.csv")).status, 400);
+  assert.equal((await call("POST", "/api/logger/reingest?key=logger/../x.csv")).status, 400);
+});
+
 // --- templates
 
 test("templates sync both ways, deletions included", async () => {
@@ -1652,10 +1699,10 @@ test("drive health: scored as series arrive, a cell's detail, left out by hand, 
   const put = (name, t0, trim) => {
     const ch = { INMOT: 1500, MASSENSTROM_DK_BANK1: 47, "MASSENSTROM_DK_BANK1@0x13": 47,
       ITKUM: 100, TEMP_OEL: 100, IMUL1: trim };
-    const data = Array.from({ length: 240 }, (_, i) => [i * 0.5, 0]);
+    const data = Array.from({ length: 480 }, (_, i) => [i * 0.5, 0]);
     return call("PUT", `/api/series/${name}`, { body: JSON.stringify({ start: t0, approx: false,
       chunks: Object.entries(ch).map(([n, v]) => ({ name: n, unit: n === "INMOT" ? "1/min" : "",
-        t0, t1: t0 + 119.5, n: data.length, min: v, max: v, mean: v,
+        t0, t1: t0 + 239.5, n: data.length, min: v, max: v, mean: v,
         data: data.map(([dt]) => [dt, v]) })) }) });
   };
   const days = [1, 2, 3, 4, 5].map((d) => Date.UTC(2026, 9, d) / 1000);
@@ -1780,10 +1827,10 @@ test("drive health: scored from the changed drive on, the same as scoring them a
   const put = (name, t0, trim) => {
     const ch = { INMOT: 1500, MASSENSTROM_DK_BANK1: 47, "MASSENSTROM_DK_BANK1@0x13": 47,
       ITKUM: 100, TEMP_OEL: 100, IMUL1: trim };
-    const data = Array.from({ length: 240 }, (_, i) => [i * 0.5, 0]);
+    const data = Array.from({ length: 480 }, (_, i) => [i * 0.5, 0]);
     return call("PUT", `/api/series/${name}`, { body: JSON.stringify({ start: t0, approx: false,
       chunks: Object.entries(ch).map(([n, v]) => ({ name: n, unit: n === "INMOT" ? "1/min" : "",
-        t0, t1: t0 + 119.5, n: data.length, min: v, max: v, mean: v,
+        t0, t1: t0 + 239.5, n: data.length, min: v, max: v, mean: v,
         data: data.map(([dt]) => [dt, v]) })) }) });
   };
   const day = (d) => Date.UTC(2026, 9, d) / 1000;

@@ -231,7 +231,7 @@ ${displayUnit.toString()}
   function filtered() {
     var from = $("from").value, to = $("to").value, idx = [];
     data.drives.forEach(function (d, i) {
-      var day = d.start.slice(0, 10);
+      var day = localDay(d.start);         // the date the column shows, not UTC's
       if ((!from || day >= from) && (!to || day <= to)) idx.push(i);
     });
     var g = $("group").value, flagged = $("flagged").checked;
@@ -243,7 +243,15 @@ ${displayUnit.toString()}
     return { idx: idx, chans: chans };
   }
 
-  function render() {
+  function localDay(iso) {
+    var t = new Date(iso), p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return t.getFullYear() + "-" + p(t.getMonth() + 1) + "-" + p(t.getDate());
+  }
+
+  // toEnd: scroll to the newest drives (a load or a new filter); otherwise
+  // (a click) the heatmap stays where it was scrolled.
+  function render(toEnd) {
+    var sc = $("hm").parentNode, keep = sc.scrollLeft;
     view = filtered();
     var h = ['<thead><tr><th class="ch"></th>'];
     view.idx.forEach(function (i) {
@@ -282,8 +290,7 @@ ${displayUnit.toString()}
     h.push("</tbody>");
     $("hm").innerHTML = view.idx.length ? h.join("") :
       '<tbody><tr><td class="x muted" style="width:auto">No drives in that range.</td></tr></tbody>';
-    var sc = $("hm").parentNode;          // the newest drives in view
-    sc.scrollLeft = sc.scrollWidth;
+    sc.scrollLeft = toEnd ? sc.scrollWidth : keep;
   }
 
   $("hm").addEventListener("click", function (ev) {
@@ -326,8 +333,13 @@ ${displayUnit.toString()}
     $("dDrive").classList.remove("hide");
     $("gridTitle").textContent = "RPM × load, " + when(driveOf(sel.drive).start);
     $("grid").innerHTML = '<tr><td class="e muted">Loading…</td></tr>';
+    detail = null;
+    var want = sel.drive + "|" + sel.key;  // a later click's answer wins, not the slowest
     get("/api/health/cell?drive=" + encodeURIComponent(sel.drive) + "&channel=" + encodeURIComponent(sel.key))
-      .then(function (d) { detail = d; drawGrid(c, d); }).catch(fail);
+      .then(function (d) {
+        if (want !== sel.drive + "|" + sel.key) return;
+        detail = d; drawGrid(c, d);
+      }).catch(fail);
     drawExclude();
     $("drill").scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -474,7 +486,8 @@ ${displayUnit.toString()}
         var lv = cell.z == null ? null : Math.abs(cell.z), g = group(c.group);
         var k2 = lv == null ? "c-none" : lv >= g.alert ? "c-a" : lv >= g.watch ? "c-w" : lv >= 1 ? "c-1" : "c-0";
         h.push('<td class="' + k2 + (cellSel === k ? " sel" : "") + '" data-c="' + k + '" title="' + esc(
-          Math.round(cell.seconds) + " s · " + cell.n + (c.kind === "count" ? " counter reads" : " samples") +
+          Math.round(cell.seconds) + " s · " + cell.n.toLocaleString() +
+          (c.kind === "count" ? " revolutions" : " samples") +
           (cell.z != null ? " · z " + fmt(cell.z) : " · no baseline")) + '">' + esc(fmt(dv(c, cell.value))) +
           "<small>" + (cell.baseline != null ? esc(fmt(dv(c, cell.baseline))) : "–") + "</small></td>");
       }
@@ -559,13 +572,13 @@ ${displayUnit.toString()}
     var d = driveOf(sel.drive);
     $("exclude").textContent = d.excluded ? "Use this drive in baselines again" : "Leave this drive out of baselines";
     $("exNote").textContent = d.excluded ? "Left out by hand: it's scored, but no later drive is compared with it." :
-      "For a drive you know wasn't normal (a fault, a tow, a test). Every drive is scored again.";
+      "For a drive you know wasn't normal (a fault, a tow, a test). It and the drives after it are scored again.";
   }
   $("exclude").addEventListener("click", function () {
     var d = driveOf(sel.drive);
     $("exclude").disabled = true;
     post("/api/health/exclude", { drive: d.drive, excluded: !d.excluded })
-      .then(load).then(function () { $("exclude").disabled = false; if (sel.key) openDrill(); })
+      .then(load).then(function () { $("exclude").disabled = false; if (sel.key && sel.drive) openDrill(); })
       .catch(function (e) { $("exclude").disabled = false; fail(e); });
   });
 
@@ -589,7 +602,7 @@ ${displayUnit.toString()}
   });
 
   ["group", "from", "to", "flagged"].forEach(function (id) {
-    $(id).addEventListener("change", function () { render(); if (sel.key && !$("drill").classList.contains("hide")) drawTrend(chan(sel.key)); });
+    $(id).addEventListener("change", function () { render(true); if (sel.key && !$("drill").classList.contains("hide")) drawTrend(chan(sel.key)); });
   });
 
   function load() {
@@ -613,7 +626,14 @@ ${displayUnit.toString()}
         ". Load is the calculated load from the throttle air flow and RPM (as ILMAR reports it). " +
         "Drives are worked out as they upload; this button does every stored drive again, " +
         "for after the method changes.";
-      render();
+      // A rebuild or an exclude can take away the drive or channel that was
+      // open (too little warm time now): close it rather than fail on it.
+      if ((sel.key && !chan(sel.key)) || (sel.drive && !driveOf(sel.drive))) {
+        sel = { key: null, drive: null };
+        detail = null;
+        $("drill").classList.add("hide");
+      }
+      render(true);
     });
   }
   load().catch(fail);

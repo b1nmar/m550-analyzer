@@ -5,7 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { BASELINE_DRIVES, loadFromFlow, restingBefore, scoreDrives, summarize } from "../src/health.js";
+import { BASELINE_DRIVES, CHANNELS, countRead, healthOverview, loadFromFlow, restingBefore,
+  scoreDrives, summarize } from "../src/health.js";
 
 // A drive of `seconds` at a steady 1,500 rpm and 40 % load, sampled every
 // half second; `at(t)` overrides any channel's value.
@@ -73,6 +74,55 @@ test("a misfire counter becomes increases and revolutions per cell", () => {
   const [inc, revs] = s.channels.ZAEHLER_AUSSETZERK_ZYL1.cells["2.2"];
   assert.equal(inc, 3);
   assert.ok(Math.abs(revs - 7500) < 20);                     // 1,500 rpm for 300 s
+});
+
+test("a misfire counter's bad read isn't misfires", () => {
+  // 14 Nov: 0, 106.4, 0 in one read, on cylinders 1-4 at once.
+  const spike = summarize(drive(0, { at: {
+    ZAEHLER_AUSSETZERK_ZYL1: (t) => (t === 150 ? 106.4 : 0) } }));
+  assert.equal(spike.channels.ZAEHLER_AUSSETZERK_ZYL1.cells["2.2"][0], 0);
+  // A whole number back down at once is a bad read too; one that stays is counted.
+  const back = summarize(drive(0, { at: {
+    ZAEHLER_AUSSETZERK_ZYL1: (t) => (t === 150 ? 40 : 0) } }));
+  assert.equal(back.channels.ZAEHLER_AUSSETZERK_ZYL1.cells["2.2"][0], 0);
+  const stays = summarize(drive(0, { at: {
+    ZAEHLER_AUSSETZERK_ZYL1: (t) => (t >= 150 ? 40 : 0) } }));
+  assert.equal(stays.channels.ZAEHLER_AUSSETZERK_ZYL1.cells["2.2"][0], 40);
+  assert.equal(countRead(2, 1, 1), true);                   // a small rise, then cleared
+  assert.equal(countRead(1.5, 1, 2), false);
+  assert.equal(countRead(-1, 0, 0), false);
+  assert.equal(countRead(30, 0, null), true);               // the last read: can't tell
+});
+
+test("a misfire rate's normal band stops at 0", () => {
+  const cell = (inc) => ({ ZAEHLER_AUSSETZERK_ZYL1: { name: "ZAEHLER_AUSSETZERK_ZYL1",
+    unit: "per 1,000 rev", cells: { "1.2": [inc, 5000] } } });
+  const out = scoreDrives([0, 0, 0, 0, 5].map((inc, i) =>
+    ({ drive: `d${i}`, start: i * 1000, summary: { channels: cell(inc) } })));
+  const s = out[4].scores.ZAEHLER_AUSSETZERK_ZYL1;
+  assert.equal(s[3], 0);                                     // not -1
+  assert.ok(s[4] > 0);
+  // The cell's n is its revolutions, not the misfires.
+  assert.equal(out[4].cells.ZAEHLER_AUSSETZERK_ZYL1["1.2"][4], 5000);
+});
+
+test("gearbox oil is scored over the outside air, like intake air", () => {
+  const g = CHANNELS.find((c) => c.key === "EGS_GETRIEBEOELTMEPERATUR");
+  assert.ok(g.over && g.delta);
+  const s = summarize(drive(0, { at: { EGS_GETRIEBEOELTMEPERATUR: () => 70, TEMP_UMG: () => 10 } }));
+  assert.equal(s.channels.EGS_GETRIEBEOELTMEPERATUR.cells["2.2"][2], 60);
+});
+
+test("the overview's `to`: a date takes in its day, a time ends there", async () => {
+  const at = (iso) => Date.parse(iso) / 1000;
+  const rows = ["2026-11-05T10:00:00Z", "2026-11-05T20:00:00Z", "2026-11-06T10:00:00Z"]
+    .map((s, i) => ({ drive: `d${i}`, start: at(s), overall: 0, level: 0, scores: "{}",
+      warm_s: 600, excluded: null }));
+  const env = { DB: { prepare: (sql) => ({ bind: () => ({ all: async () => ({ results: [] }) }),
+    all: async () => ({ results: /health_scores/.test(sql) ? rows : [] }) }) } };
+  const names = async (to) => (await healthOverview(env, { to })).drives.map((d) => d.drive);
+  assert.deepEqual(await names("2026-11-05"), ["d0", "d1"]);
+  assert.deepEqual(await names("2026-11-05T12:00:00Z"), ["d0"]);
 });
 
 // Rows for scoreDrives: each drive's IMUL1 median in cell 1.2.
@@ -156,12 +206,14 @@ test("the battery before the start: one value a drive, scored like a channel", (
 
 test("the battery before the start comes from the drive's log, or the ignition-on log just before", async () => {
   const rows = [
-    ["logger/2026-11-02_16-46-05.csv", "2026-11-02 16:46:05", { minutes: 0.07, battery_rest_v: 11.86 }],
+    ["logger/2026-11-02_16-46-05.csv", "2026-11-02 16:46:05", { minutes: 0.07, km: 0, battery_rest_v: 11.86 }],
     ["logger/2026-11-02_16-46-14.csv", "2026-11-02 16:46:14", { minutes: 9.78, battery_rest_v: null }],
     ["logger/2026-11-02_18-20-03.csv", "2026-11-02 18:20:03", { minutes: 5.1, battery_rest_v: null }],
-    ["logger/2026-11-03_08-00-00.csv", "2026-11-03 08:00:00", { minutes: 0.1, battery_rest_v: 12.1 }],
+    ["logger/2026-11-03_08-00-00.csv", "2026-11-03 08:00:00", { minutes: 0.1, km: 0, battery_rest_v: 12.1 }],
     ["logger/2026-11-03_08-30-00.csv", "2026-11-03 08:30:00", { minutes: 5, battery_rest_v: null }],
-    ["logger/2026-11-03_09-00-00.csv", "2026-11-03 09:00:00", { minutes: 5, battery_rest_v: 12.3 }],
+    ["logger/2026-11-03_09-00-00.csv", "2026-11-03 09:00:00", { minutes: 5, km: 4, battery_rest_v: 12.3 }],
+    // A fuel stop 3 minutes after a drive whose own log caught its start.
+    ["logger/2026-11-03_09-08-00.csv", "2026-11-03 09:08:00", { minutes: 7, km: 6, battery_rest_v: null }],
   ];
   const env = { DB: { prepare: () => ({ bind: (drive) => ({ all: async () => ({ results: rows
     .filter(([f]) => f <= drive).reverse().slice(0, 2)
@@ -170,6 +222,8 @@ test("the battery before the start comes from the drive's log, or the ignition-o
   assert.equal(await restingBefore(env, "logger/2026-11-02_18-20-03.csv"), null);   // the one before has none
   assert.equal(await restingBefore(env, "logger/2026-11-03_08-30-00.csv"), null);   // 30 min later
   assert.equal(await restingBefore(env, "logger/2026-11-03_09-00-00.csv"), 12.3);   // its own
+  // Not the drive before's: that was before a whole drive, not this one.
+  assert.equal(await restingBefore(env, "logger/2026-11-03_09-08-00.csv"), null);
   const none = { DB: { prepare: () => { throw new Error("no such table: drives"); } } };
   assert.equal(await restingBefore(none, "logger/x.csv"), null);
 });
