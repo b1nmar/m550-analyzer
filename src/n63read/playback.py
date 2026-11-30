@@ -228,6 +228,11 @@ def read_log(path):
                 t -= first
                 if t < 0:
                     t += 24 * 3600                  # past midnight
+            if rows and t < rows[-1][0]:
+                # Earlier than a row already kept: the card's stale bytes, not
+                # a sample (14 Nov: 2 s old rows mid-file, one spliced, its
+                # misfire columns reading 106.4). series.build skips them too.
+                continue
             rows.append((t, Row(index, [_cell(line[i], comma) for i in cols if i < len(line)])))
     if not rows:
         raise ValueError("the log has a header but no samples")

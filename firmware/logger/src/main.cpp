@@ -323,7 +323,8 @@ static DSTATUS diskStatus(uint8_t pdrv) {
 }
 
 template <typename Op>
-static DRESULT diskTry(bool write, uint8_t pdrv, DWORD sector, UINT count, Op op) {
+static DRESULT diskTry(bool write, uint8_t pdrv, DWORD sector, UINT count, Op op,
+                       int* triesOut = nullptr) {
   char what[WHERE_LEN];
   snprintf(what, sizeof(what), "%s %u at %lu", write ? "write" : "read", (unsigned)count,
            (unsigned long)sector);
@@ -344,8 +345,41 @@ static DRESULT diskTry(bool write, uint8_t pdrv, DWORD sector, UINT count, Op op
     diskTally(diskText(write, sector, count, tries, r == RES_OK, millis() - t0, reset), r == RES_OK);
     if (r != RES_OK && write) diskWriteFailed++;
   }
+  if (triesOut) *triesOut = tries;
   WHERE(disk, "");
   return r;
+}
+
+// A write that needed another try isn't taken at its word: the card can
+// say ok and keep the sector's earlier copy (14 Nov, a drive file's partly
+// filled last sector: an old buffer's bytes where two rows should be, which
+// the logs read as 106 misfires on four cylinders). So it's read back, and
+// written again while it differs; if it never matches, the write fails, and
+// the drive file (DriveFile::flush) opens itself again and rewrites what
+// the card doesn't have. Only after a retry: a read for every write would
+// double the card's work for a fault seen once.
+static DRESULT diskVerify(uint8_t pdrv, const uint8_t* buffer, DWORD sector, UINT count) {
+  static uint8_t back[logger::SECTOR_BYTES];   // FatFS calls one at a time (its volume lock)
+  auto read = [&](unsigned i, uint8_t* b) { return ff_sd_read(pdrv, b, sector + i, 1) == RES_OK; };
+  for (int round = 1; round <= DISK_TRIES; round++) {
+    int bad = logger::sectorThatDiffers(buffer, count, back, read);
+    char t[112];
+    if (bad < 0) {
+      if (round > 1) {
+        snprintf(t, sizeof(t), "write %u at %lu: read back right after writing again %d",
+                 (unsigned)count, (unsigned long)sector, round - 1);
+        diskTally(t, true);
+      }
+      return RES_OK;
+    }
+    snprintf(t, sizeof(t), "write %u at %lu: sector %d read back wrong (round %d)",
+             (unsigned)count, (unsigned long)sector, bad, round);
+    diskTally(t, false);
+    delay(10 << round);
+    if (ff_sd_write(pdrv, buffer, sector, count) != RES_OK) break;
+  }
+  diskWriteFailed++;
+  return RES_ERROR;
 }
 
 static DRESULT diskRead(uint8_t pdrv, uint8_t* buffer, DWORD sector, UINT count) {
@@ -353,7 +387,14 @@ static DRESULT diskRead(uint8_t pdrv, uint8_t* buffer, DWORD sector, UINT count)
 }
 
 static DRESULT diskWrite(uint8_t pdrv, const uint8_t* buffer, DWORD sector, UINT count) {
-  return diskTry(true, pdrv, sector, count, [&] { return ff_sd_write(pdrv, buffer, sector, count); });
+  int tries = 1;
+  DRESULT r = diskTry(true, pdrv, sector, count,
+                      [&] { return ff_sd_write(pdrv, buffer, sector, count); }, &tries);
+  if (r != RES_OK || tries <= 1) return r;
+  WHERE(disk, "verify");
+  r = diskVerify(pdrv, buffer, sector, count);
+  WHERE(disk, "");
+  return r;
 }
 
 // After each SD.begin, which registers the driver's own.

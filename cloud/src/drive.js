@@ -288,7 +288,7 @@ export function readColumns(input) {
   const values = new Map(cols.map((i) => [i, new Growable()]));
   const seriesOnly = new Map();             // "col:row" -> value
   let hms = null, firstLog = null, seriesStart = null, firstSeries = null;
-  let firstClock = null, odometer = null, lineNo = 0;
+  let firstClock = null, odometer = null, lineNo = 0, lastLog = null, lastSeries = null;
   const notes = [];                         // the Event column's non-empty cells: {t, text}
   for (const line of it) {
     lineNo++;
@@ -311,7 +311,15 @@ export function readColumns(input) {
         if (tl < 0) tl += 24 * 3600;
       }
     }
-    const ts = seriesNumber(c0);
+    let ts = seriesNumber(c0);
+    // A row earlier than one already kept is the card's stale bytes, not a
+    // sample (14 Nov: 2 s old rows, one spliced, mid-file; its misfire
+    // columns read 106.4): playback.read_log and series.build skip it too.
+    if (tl !== null && lastLog !== null && tl < lastLog) tl = null;
+    if (ts !== null && lastSeries !== null && ts < lastSeries) ts = null;
+    if (tl !== null) lastLog = tl;
+    if (ts !== null) lastSeries = ts;
+    if (clockText && tl === null && ts === null) continue;
     if (clockText) {
       // The logger starts before it knows the time when it boots away from
       // Wi-Fi; its Clock column fills in later. Then the drive started that

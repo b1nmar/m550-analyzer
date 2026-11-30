@@ -38,6 +38,15 @@ def test_read_log_parses_numbers_text_and_blanks(tmp_path):
                     (0.25, {"ITOEL": None, "STATE": "OFF"})]
 
 
+def test_read_log_skips_the_cards_stale_rows(tmp_path):
+    # 14 Nov: older rows mid-file, one a line's tail, one spliced; equal times stay.
+    path = _write_log(tmp_path, "Time,ZAEHLER_AUSSETZERK_ZYL1\n592.7,0\n594.7,0\n"
+                      "05,21.9\n592.8,106.4\n594.7,0\n595.1,0\n")
+    names, rows = playback.read_log(path)
+    assert [t for t, _ in rows] == [592.7, 594.7, 594.7, 595.1]
+    assert all(r["ZAEHLER_AUSSETZERK_ZYL1"] == 0 for _, r in rows)
+
+
 @pytest.mark.parametrize("text", ["", "a,b\n1,2\n", "Time,ITOEL\n"])
 def test_read_log_rejects_foreign_or_empty_files(tmp_path, text):
     with pytest.raises(ValueError):
