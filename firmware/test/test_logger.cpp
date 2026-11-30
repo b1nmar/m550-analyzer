@@ -1171,6 +1171,21 @@ static void test_where() {
   CHECK(whereText(w).find("upload: " + std::string(WHERE_LEN, 'x') + "; disk") != std::string::npos);
   CHECK(diskText(true, 123456, 8, 3, true, 140, true) == "write 8 at 123456: ok on try 3 (140 ms; card reset)");
   CHECK(diskText(false, 7, 1, 4, false, 2010, false) == "read 1 at 7: failed after try 4 (2010 ms)");
+
+  // A retried write read back: the card kept sector 1's earlier copy.
+  std::vector<uint8_t> wrote(3 * SECTOR_BYTES), card, scratch(SECTOR_BYTES);
+  for (size_t i = 0; i < wrote.size(); i++) wrote[i] = (uint8_t)(i * 7);
+  card = wrote;
+  auto read = [&](unsigned i, uint8_t* b) {
+    memcpy(b, card.data() + i * SECTOR_BYTES, SECTOR_BYTES);
+    return true;
+  };
+  CHECK(sectorThatDiffers(wrote.data(), 3, scratch.data(), read) == -1);
+  card[SECTOR_BYTES + 52] ^= 0xFF;
+  CHECK(sectorThatDiffers(wrote.data(), 3, scratch.data(), read) == 1);
+  card = wrote;
+  auto unreadable = [&](unsigned i, uint8_t* b) { return i < 2 && read(i, b); };
+  CHECK(sectorThatDiffers(wrote.data(), 3, scratch.data(), unreadable) == 2);
 }
 
 static void test_commands() {

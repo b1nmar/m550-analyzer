@@ -32,6 +32,15 @@ def test_a_log_with_the_utc_offset(tmp_path):
     assert "Event" not in by and "Clock" not in by
 
 
+def test_the_cards_stale_rows_are_skipped(tmp_path):
+    p = write(str(tmp_path / "s.csv"),
+              "Time,Clock,ZAEHLER_AUSSETZERK_ZYL1\n"
+              "592.7,2026-11-14 13:53:28.000-06:00,0\n594.7,,0\n"
+              "05,21.9,3\n592.8,,106.4\n595.1,,0\n")
+    by = {c["name"]: c for c in series.build(p)["channels"]}
+    assert [v for _, v in by["ZAEHLER_AUSSETZERK_ZYL1"]["points"]] == [0, 0, 0]
+
+
 def test_an_old_log_is_this_pcs_local_time(tmp_path):
     p = write(str(tmp_path / "old.csv"), "Time,Clock,ITOEL,Event\n"
                                          "0.0,2026-10-14 19:23:46.000,80,\n1.0,x,81,\n")

@@ -68,12 +68,16 @@ def build(path):
         series = {i: [] for i in cols}
         start = None
         first_t = None
+        last_t = None
         for line in reader:
             if not line:
                 continue
             t = _number(line[0])
             if t is None:
                 continue
+            if last_t is not None and t < last_t:
+                continue                        # the card's stale bytes (playback.read_log)
+            last_t = t
             if first_t is None:
                 first_t = t
                 if clock_col is not None and clock_col < len(line):

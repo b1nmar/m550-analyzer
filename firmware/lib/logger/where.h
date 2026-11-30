@@ -9,6 +9,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <string>
 
@@ -72,6 +73,23 @@ inline std::string diskText(bool write, uint32_t sector, unsigned count, int tri
            (unsigned long)sector, ok ? "ok on try" : "failed after try", tries, (unsigned long)ms,
            reset ? "; card reset" : "");
   return t;
+}
+
+// A write that took another try, read back: on 14 Nov a one-sector write
+// was "ok on try 2" (597 s into the drive) and the card still had the
+// sector's earlier copy, 460 bytes of an old buffer where two rows should
+// be. `read(i, buf)` reads the i-th of the `count` sectors written into a
+// SECTOR_BYTES buffer, false if it can't. The first sector that reads back
+// differently from `wrote` (or can't be read), or -1 if all match.
+static const size_t SECTOR_BYTES = 512;
+template <typename Read>
+inline int sectorThatDiffers(const uint8_t* wrote, unsigned count, uint8_t* scratch, Read read) {
+  for (unsigned i = 0; i < count; i++) {
+    if (!read(i, scratch) || memcmp(scratch, wrote + i * SECTOR_BYTES, SECTOR_BYTES) != 0) {
+      return (int)i;
+    }
+  }
+  return -1;
 }
 
 }  // namespace logger

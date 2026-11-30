@@ -31,6 +31,17 @@ function close(actual, wanted, path = "") {
   }
 }
 
+test("the card's stale rows are skipped, as playback.read_log and series.build do", () => {
+  // 14 Nov: older rows mid-file (a line's tail, a spliced row), then on.
+  const log = readLog("Time,Clock,ZAEHLER_AUSSETZERK_ZYL1\n" +
+    "592.7,2026-11-14 13:53:28.000-06:00,0\n594.7,,0\n05,21.9,3\n592.8,,106.4\n" +
+    "594.7,,0\n595.1,,0\n");
+  assert.deepEqual([...log.logTime], [592.7, 594.7, 594.7, 595.1]);
+  const s = chunksOf(buildSeries(log, 0)).find((c) => c.name === "ZAEHLER_AUSSETZERK_ZYL1");
+  assert.deepEqual(JSON.parse(s.json).map(([, v]) => v), [0, 0, 0, 0]);
+  assert.equal(log.firstClock, "2026-11-14 13:53:28");
+});
+
 /** Every chunk of a series, channel after channel. */
 const chunksOf = (s) => [...s.channels()].flat();
 

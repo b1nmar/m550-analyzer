@@ -128,7 +128,14 @@ file again and writes the rest from what the card has, noted in the drive
 memory (up to 1 MB). A file the card wouldn't open at the drive's start is
 the same: tried again at each flush and counted in `card_errors`, rather
 than the drive logging into nothing; one the card never took gets no
-`.done`. A card that didn't mount at power-on is tried again every 10 s
+`.done`. A sector write that needed another try is read back before it
+counts: on 14 Nov one was "ok on try 2" and the card kept the sector's
+earlier copy (an old buffer's bytes where two rows should be). While it
+reads back wrong it's written again, and if it never matches the write
+fails, so the file opens again and rewrites it ("disk: write 1 at ...:
+sector 0 read back wrong" in the drive's notes). The readers (the app and
+the Worker) skip a row earlier than one already read, which is what such
+bytes look like. A card that didn't mount at power-on is tried again every 10 s
 while the board looks for the car (`[sd] the card is in now`), with its
 channels and the files a power cut left open.
 

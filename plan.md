@@ -820,7 +820,21 @@ after the first week of drives, and what's left.
       page keeps its scroll, filters by the local date, and survives a
       rebuild that drops the open drive. After deploying: reingest the four
       drives (and 25 Nov 21:54's sweep), then the Health tab's Rebuild
-      (summaries v3). Still open: where the 106.4 was decoded.
+      (summaries v3). Merged 30 Nov (#160).
+- [ ] **The 106.4 misfires were the card's stale bytes (30 Nov):** not a
+      decode. In `2026-11-14_13-43-36.csv`, after the 594.777 s row, 561
+      bytes of an older buffer (a line's tail, the 592.717 row again, a
+      592.857 row spliced onto a newer one's end, 76 of 97 fields) stand
+      where the rows of about 594.89 and 595.02 should be, from 52 bytes
+      into a sector to the next one. The drive's notes have `disk: write 1
+      at 531482: ok on try 2` at 597 s: the rewrite of that partly filled
+      sector, which the card said took and didn't keep. Now a retried
+      write is read back and written again until it matches (else it
+      fails and the file reopens and rewrites); the app's and the Worker's
+      readers skip a row earlier than one already read. To do: publish
+      the firmware; after the Worker deploys, reingest
+      `2026-11-14_13-43-36.csv` (its series still hold the bad row); watch
+      the notes for "read back wrong".
 - [ ] **Tire pressure flags (29 Nov):** the drive rows carry `tire_1`-`tire_4`
       (mean) and `tire_temp_*` (max), but nothing judges them. Flag a tire
       about 3 psi under the recommended pressure (38 front, 42 rear, cold), and
