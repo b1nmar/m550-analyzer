@@ -111,25 +111,27 @@ serves it to Claude from anywhere:
   only every half minute or so; `ILMAR` where there's no air flow. Per
   channel and cell (`health_summaries`): count, mean, median, p95, min,
   max; the misfire counters as increases and revolutions, compared as a rate
-  per 1,000 revolutions. The baseline per channel and cell is the median and
+  per 1,000 revolutions (a read that isn't a whole number, or a jump of 20
+  or more that the next read undoes, is a bad read and isn't counted; their
+  normal band stops at 0). The baseline per channel and cell is the median and
   MAD of the last 10 healthy drives' values (healthy: not left out by hand
   in `health_excluded`, and that channel not alerting in them); each cell
   gets a robust z-score (the spread at least a per-channel floor, so a
   channel that never moves doesn't alert on a hair), and the channel's score
   is the cells' sample-weighted mean (`health_scores`): watch from 2,
   alert from 3, per group in `GROUPS`. A cell needs 10 samples (a counter
-  1,000 revolutions) and 3 baseline drives, and a drive a minute of warm
+  1,000 revolutions) and 3 baseline drives, and a drive 3 minutes of warm
   running. Channels and groups (fueling, ignition and knock, temperatures
   and oil, boost, misfires, electrical) are `CHANNELS` in `health.js`.
-  Intake air (`RTANS`) is scored as its rise over the outside air (the
+  Intake air (`RTANS`) and gearbox oil are scored as their rise over the outside air (the
   nearest `TEMP_UMG`, else the climate control's or the head unit's; no
   outside reading, no score), so a cool night doesn't alert. Two rows are
   one value a drive (`kind: "drive"`): `AMBIENT`, the outside air's average
   over the whole drive, scored against the last 10 drives for its colour but
   context only (never in a drive's level or worst channel), and
   `BATT_REST`, the battery before the start (the drive row's
-  `battery_rest_v`, else the log just before it that caught it and ended
-  within 5 minutes of the drive's start).
+  `battery_rest_v`, else the ignition-on log just before it, one that went
+  nowhere, that caught it and ended within 5 minutes of the drive's start).
   Worked out as each drive's series arrive (a failure there never fails the
   upload): that drive's summary, then the scores from it on, the 50 drives
   before it seeding the baselines at their stored levels;
@@ -265,7 +267,7 @@ All requests need an Access token (a login, or the service token headers
 
 | Request | Does |
 |---|---|
-| `PUT /api/files/<path>` | store a log (CSV body); replies with its size and SHA-256. Under `logger/`, a drive log also gets its series and drive row, and the reply says so: `processed`, `channels`, `approx_time` (no Clock), `drive` (start, minutes, km), or `processed: false` and a `reason`. A `logger/…faults.csv` goes into fault history instead: `fault_reads` applied, `modules`, `present`, `stored`; a `logger/…details.csv` into fault details: `details`, `with_km` |
+| `PUT /api/files/<path>` | store a log (CSV body); replies with its size and SHA-256. Under `logger/`, a drive log also gets its series and drive row, and the reply says so: `processed`, `channels`, `approx_time` (no Clock), `drive` (start, minutes, km), or `processed: false` and a `reason`. If D1 fails for a moment while it's taken in, a 503 (the file is stored; the board sends it again). A `logger/…faults.csv` goes into fault history instead: `fault_reads` applied, `modules`, `present`, `stored`; a `logger/…details.csv` into fault details: `details`, `with_km` |
 | `GET /api/files` | list stored files: key, size, SHA-256, upload time |
 | `GET /api/files/<path>` | the file back |
 | `PUT /api/history` | replace one installation's summaries: `{"source": "<PC name>", "drives": [...], "faults": [...]}`. Only that source's drives and faults are replaced; other PCs', the board's (`logger/`) and those from apps that send no source (kept as `legacy`) stay. History lists a log once and each fault as the installation that saw it last has it |
@@ -290,7 +292,8 @@ All requests need an Access token (a login, or the service token headers
 | `GET /api/logger/sweep` | `{"pending", "last"}`: the one waiting or under way (`seen`, `next`, `of`: how far the board got; `silent`: modules it skipped; `counts`), and the last one done (`done`, `counts`, `newly_ok`); also in `GET /api/logger` as `sweep` |
 | `DELETE /api/logger/sweep` | cancel the waiting one: `{"cancelled": id or null}` |
 | `GET /api/logger/check-list` | the board's sweep list: `module,did,size,exact`, each catalog identifier once with the reply size its layout needs |
-| `POST /api/logger/resummarize` | work the logger's drive rows out again from their stored files (after the summary learns something), five a request: `{"done": [{"file", "start"}], "next"}`; send `?after=<next>` until `next` is null |
+| `POST /api/logger/resummarize` | work the logger's drive rows out again from their stored files (after the summary learns something), five a request: `{"done": [{"file", "start"}], "next"}`; send `?after=<next>` until `next` is null. Drives with series but no row (an upload that failed part way) get theirs |
+| `POST /api/logger/reingest?key=logger/<file>.csv` | take a logger drive log (or `.faults.csv`) already in R2 in again, as if just uploaded: its series, the drive's row and its health. 404 if it isn't in R2 |
 | `GET /logger` | the logger page: the car from the board's last check-in (state, speed, coolant and oil, warning above 115 and 140 °C, its position on a map; refreshed every 10 s), each tank since its fill-up, the full channel sweep (ask for one, with a warning; how far it got; which modules didn't answer; the last one), and every channel the board can decode, what the car answers, a tier for each, presets, each channel's newest stored value (flagged when it looks wrong: `values.js` `oddValue`, a raw value at its type's limit such as 0xFFFF, or one no car could have for its unit such as -273 °C), and the rates the selection should get (`estimate.js`: a model of the board's scheduler fitted to a real drive, using the batch sizes and answer times from its last check-in) |
 | `PUT /api/logger/catalog` | the app's channel catalog (`n63read loggerchannels.catalog_payload`): `{"columns", "rows", "answers", "modules", "defaults"}`. Answers merge with the stored ones (an identifier that answered "ok" stays "ok"); the first one makes the preset "Default" (`defaults`, everything else slow) and makes it active |
 | `GET /api/logger/catalog` | the stored catalog |

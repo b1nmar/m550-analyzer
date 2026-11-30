@@ -51,9 +51,11 @@ jobs:
 
   # The tests that need no Windows and no display, on the oldest Python the
   # package claims (requires-python) and a current one.
+  # Ubuntu 24.04: ubuntu-latest became 26.04, which setup-python has no 3.9 for.
   test-linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
         python: ["3.9", "3.12"]
     steps:

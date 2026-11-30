@@ -27,7 +27,7 @@
  * (health_summaries) and the scores worked out again, oldest drive first,
  * whenever one changes (health_scores).
  *
- * Intake air is scored as its rise over the outside air (the drive.js
+ * Intake air and gearbox oil are scored as their rise over the outside air (the drive.js
  * AMBIENT reading nearest in time), so a cool evening doesn't read as a
  * fault. Two rows are one value a drive rather than cells ("drive"
  * channels): the outside air's average over the drive, scored like the
@@ -41,25 +41,31 @@ import { AMBIENT } from "./drive.js";
 
 export const WARM_COOLANT_C = 95;
 export const WARM_OIL_C = 90;
-export const WARM_MIN_S = 60;              // a drive needs this much warm time to count
+// A drive needs this much warm time to count: 1 to 2.5 minutes, just past
+// the warm marks, flagged oil and coolant from that alone (Nov).
+export const WARM_MIN_S = 180;
 export const BASELINE_DRIVES = 10;
 export const MIN_BASELINE = 3;
 export const MIN_SAMPLES = 10;
 export const MIN_REVS = 1000;
 export const RPM_EDGES = [400, 900, 1500, 2000, 2500, 3000, 4000, 8000];
 export const LOAD_EDGES = [0, 20, 35, 50, 70, 100, 400];
-export const SUMMARY_VERSION = 2;
+export const SUMMARY_VERSION = 3;
 
 const RPM = "INMOT";
 const COOLANT = "ITKUM";
 const OILS = ["TEMP_OEL", "ITOEL"];
 const FLOW_B1 = "MASSENSTROM_DK_BANK1", FLOW_B2 = "MASSENSTROM_DK_BANK1@0x13";
 const ILMAR = "ILMAR";
-const LAMBDAS = ["ILAG1", "ILAG1@0x13"];
+const LAMBDAS = ["ILAG1", "ILAG1@0x13", "ILAG2"];   // ILAG2: bank 2's where @0x13 isn't
+// A misfire counter's read that rose this much and was gone at the next read
+// is a bad read (14 Nov: 0, 106.4, 0 on cylinders 1-4 at once), not misfires.
+const COUNT_SPIKE = 20;
 const FUEL_CUT_LAMBDA = 1.5;
 const TEMP_FRESH_S = 60;                   // a temperature this old still stands
 const AMBIENT_FRESH_S = 600;               // the outside air changes slowly; read every few s
 const REST_GAP_S = 300;                    // the ignition-on log ends this close before the drive
+const WAIT_MAX_KM = 0.1, WAIT_MAX_MIN = 30;  // and goes nowhere, for no longer than this
 const FAST_GAP_S = 1.5;                    // RPM and load: the nearest within this
 const RUN_GAP_S = 3;                       // a cell's visit ends after a gap this long
 const RUNS_KEPT = 3;                       // each cell's longest visits, for the raw log
@@ -116,7 +122,10 @@ CHANNELS.push(
     { over: AMBIENT, delta: true }),
   ch("AMBIENT", "temps", "Outside air (average)", AMBIENT, "°C", 2,
     { kind: "drive", context: true }),
-  ch("EGS_GETRIEBEOELTMEPERATUR", "temps", "Gearbox oil", ["EGS_GETRIEBEOELTMEPERATUR"], "°C", 1),
+  // Over the outside air too: on cool evenings it read 5 to 12 below its
+  // band with the engine fully warm (19-23 Nov).
+  ch("EGS_GETRIEBEOELTMEPERATUR", "temps", "Gearbox oil over outside",
+    ["EGS_GETRIEBEOELTMEPERATUR"], "°C", 1, { over: AMBIENT, delta: true }),
   ch("TEMP_NACH_KAT_MODELL", "temps", "After cat, bank 1", ["TEMP_NACH_KAT_MODELL"],
     "°C", 10, { pair: "TEMP_NACH_KAT_MODELL" + B2 }),
   ch("TEMP_NACH_KAT_MODELL" + B2, "temps", "After cat, bank 2",
@@ -290,10 +299,14 @@ export function summarize(input, units = {}, { restV = null } = {}) {
     }
     if (spec.kind === "count") {
       // Only the cells the counter was read in: no reading isn't no misfire.
-      let prev = null;
+      const reads = [];
       for (let i = 0; i < tr.t.length; i++) {
-        const v = tr.v[i];
-        if (!Number.isFinite(v)) continue;
+        if (Number.isFinite(tr.v[i])) reads.push(i);
+      }
+      let prev = null;
+      for (let j = 0; j < reads.length; j++) {
+        const i = reads[j], v = tr.v[i];
+        if (!countRead(v, prev, j + 1 < reads.length ? tr.v[reads[j + 1]] : null)) continue;
         const k = cellAt(tr.t[i]);
         if (k !== null) per[k] = (per[k] || 0) + (prev !== null && v > prev ? v - prev : 0);
         prev = v;
@@ -319,6 +332,15 @@ export function summarize(input, units = {}, { restV = null } = {}) {
   return out;
 }
 
+/** Whether a counter's read `v` (after `prev`, before `next`, either null)
+ * is one to count: a whole number, and not a jump of COUNT_SPIKE or more
+ * that the next read undoes (a counter falls only when it's cleared). */
+export function countRead(v, prev, next) {
+  if (!Number.isFinite(v) || v < 0 || Math.abs(v - Math.round(v)) > 1e-6) return false;
+  if (prev !== null && next !== null && v - prev >= COUNT_SPIKE && next <= prev) return false;
+  return true;
+}
+
 // ------------------------------------------------------------------ scores
 
 /** A cell's value for comparing, and its weight, or null when too thin. */
@@ -330,6 +352,10 @@ function cellValue(spec, cell) {
   }
   return cell[0] >= MIN_SAMPLES ? [cell[2], Math.min(WEIGHT_MAX, cell[0])] : null;
 }
+
+/** What a cell's n says on the page: its samples, or for a counter the
+ * revolutions its rate is over (cell[0] is then the misfires counted). */
+const cellN = (spec, cell) => (spec.kind === "count" ? cell[1] : cell[0]);
 
 function median(xs) {
   const s = xs.slice().sort((a, b) => a - b), m = s.length >> 1;
@@ -390,7 +416,7 @@ export function scoreDrives(rows, excluded = new Set(), seed = []) {
         allX += w * x;
         const base = past.map((p) => p[k]).filter((v) => v !== undefined);
         if (base.length < MIN_BASELINE) {
-          (cells[spec.key] = cells[spec.key] || {})[k] = [r6(x), null, null, null, cell[0]];
+          (cells[spec.key] = cells[spec.key] || {})[k] = [r6(x), null, null, null, cellN(spec, cell)];
           continue;
         }
         const med = median(base);
@@ -398,9 +424,12 @@ export function scoreDrives(rows, excluded = new Set(), seed = []) {
         const spread = Math.max(1.4826 * mad, spec.floor, spec.rel * Math.abs(med));
         const z = (x - med) / spread;
         (cells[spec.key] = cells[spec.key] || {})[k] = [r6(x), r6(med), r6(spread), r6(z),
-          cell[0]];
+          cellN(spec, cell)];
         wsum += w; zsum += w * z; xsum += w * x;
-        losum += w * (med - g.watch * spread); hisum += w * (med + g.watch * spread);
+        // A rate can't go below none: a counter's band stops at 0.
+        const low = med - g.watch * spread;
+        losum += w * (spec.kind === "count" ? Math.max(0, low) : low);
+        hisum += w * (med + g.watch * spread);
         n++;
       }
       if (!Object.keys(mine).length) continue;
@@ -485,6 +514,10 @@ export async function restingBefore(env, drive) {
   if (!prev) return null;
   const p = JSON.parse(prev.data);
   if (!Number.isFinite(p.battery_rest_v)) return null;
+  // Only the wait with the ignition on, which goes nowhere: a drive of its
+  // own that caught its start (a fuel stop before this one) is an earlier
+  // battery, from before that drive.
+  if (!(Number(p.km) < WAIT_MAX_KM) || !(Number(p.minutes) <= WAIT_MAX_MIN)) return null;
   const gap = localSeconds(mine.start) - (localSeconds(prev.start) + (p.minutes || 0) * 60);
   return gap >= -5 && gap <= REST_GAP_S ? p.battery_rest_v : null;
 }
@@ -541,7 +574,15 @@ export async function rebuildHealth(env, after) {
   const done = [];
   for (const { drive } of r.results || []) done.push(await summarizeStored(env, drive));
   const next = done.length === REBUILD_BATCH ? done[done.length - 1].drive : null;
-  if (!next) await rescore(env);
+  if (!next) {
+    // Drives whose series are gone keep no summary (they'd stay in the
+    // heatmap and the baselines).
+    const gone = `drive NOT IN (SELECT DISTINCT drive FROM series)`;
+    await env.DB.batch([
+      env.DB.prepare(`DELETE FROM health_summaries WHERE ${gone}`),
+      env.DB.prepare(`DELETE FROM health_scores WHERE ${gone}`)]);
+    await rescore(env);
+  }
   return { done, next };
 }
 
@@ -563,14 +604,16 @@ const iso = (s) => (s === null || s === undefined ? null : new Date(s * 1000).to
  * channel's [score, cells, value, low, high] per drive, in drives' order.
  * from/to: ISO dates or times narrowing the drives. */
 export async function healthOverview(env, { from = null, to = null } = {}) {
-  const lo = from ? Date.parse(from) / 1000 : null, hi = to ? Date.parse(to) / 1000 : null;
+  const lo = from ? Date.parse(from) / 1000 : null;
+  // A bare date takes in the whole day; a time is where it ends.
+  const hi = to ? Date.parse(to) / 1000 + (/^\d{4}-\d{2}-\d{2}$/.test(to) ? 86400 : 0) : null;
   const r = await env.DB.prepare(`SELECT s.drive, s.start, s.overall, s.level, s.scores,
     h.warm_s, e.drive AS excluded FROM health_scores s
     JOIN health_summaries h ON h.drive = s.drive
     LEFT JOIN health_excluded e ON e.drive = s.drive ORDER BY s.start`).all();
   const rows = (r.results || []).filter((x) =>
     (lo === null || !Number.isFinite(lo) || x.start >= lo) &&
-    (hi === null || !Number.isFinite(hi) || x.start <= hi + 86400));
+    (hi === null || !Number.isFinite(hi) || x.start <= hi));
   const per = rows.map((x) => JSON.parse(x.scores));
   const units = await channelUnits(env);
   const scores = {};

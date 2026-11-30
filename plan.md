@@ -801,6 +801,36 @@ after the first week of drives, and what's left.
       bins (RPM 400-900-1,500-2,000-2,500-3,000-4,000-8,000; load 0-20-35-
       50-70-100 %) suit the drives logged; misfire rates need longer drives
       (1,000 revolutions a cell) before they score. Then more channels.
+- [ ] **Uploads that failed part way, and the Health tab's review (29 Nov):**
+      the Worker's logs (7 days kept) had 15 D1 failures, in bursts as the
+      board uploaded, and each left a drive half in: 23 Nov 08:06, 25 Nov
+      19:14 and 28 Nov 17:48 with series but no drive row (not in History,
+      the tanks or Health), 27 Nov 19:10 with only its fast file's row. The
+      Worker answered 200 `processed: false`, so the board never sent them
+      again, and resummarize only went over drives with a row. Now a D1
+      failure answers 503 (the board tries the file again), resummarize
+      gives a drive with series its row, `POST /api/logger/reingest` takes
+      a file in R2 in again, and the logs say the error's message (only the
+      stack's "at" lines reached them). A header-only log (25 Nov 21:54, a
+      reset at the crank) isn't an error. Health: a misfire counter's bad
+      read (14 Nov 13:43: 0, 106.4, 0 on cylinders 1-4 at once, scored 47)
+      isn't counted, a rate's band stops at 0, gearbox oil is scored over
+      the outside air, a drive needs 3 minutes warm (from 1), "battery
+      before start" only from an ignition-on log that went nowhere; the
+      page keeps its scroll, filters by the local date, and survives a
+      rebuild that drops the open drive. After deploying: reingest the four
+      drives (and 25 Nov 21:54's sweep), then the Health tab's Rebuild
+      (summaries v3). Still open: where the 106.4 was decoded.
+- [ ] **Tire pressure flags (29 Nov):** the drive rows carry `tire_1`-`tire_4`
+      (mean) and `tire_temp_*` (max), but nothing judges them. Flag a tire
+      about 3 psi under the recommended pressure (38 front, 42 rear, cold), and
+      one losing pressure faster than the other three, judged on each day's
+      first (cold) drive so heat doesn't hide a slow leak.
+- [ ] **Battery at every board boot (29 Nov):** read the battery voltage as
+      the first thing the board does at power-on, before the crank (the crank
+      can reset the board, so a reading taken later may never happen). Send it
+      in the check-in or the drive's first row; the Health tab's "Battery
+      before start" falls back to it when the drive has no ignition-on log.
 - [x] **The Board tab (1 Nov):** a tab beside Health with the board's
       firmware (running, published, where an update is; publish a build from
       the page, its version read from the image) and its card (free space,
