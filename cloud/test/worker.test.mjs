@@ -2019,3 +2019,27 @@ test("a logger upload leaves its channels' values to later requests, a few at a 
   assert.deepEqual(env.DB.db.prepare("SELECT channel FROM channel_values ORDER BY channel").all()
     .map((x) => x.channel), ["INMOT", "INMOT@0x13", "IUIBS"]);
 });
+
+test("tire status from the stored tire channels of the logger's drives, by page and MCP", async () => {
+  await call("GET", "/api/health/tires");                     // the tables
+  const put = env.DB.db.prepare(`INSERT INTO series (drive, channel, t0, t1, n, unit, min, max, mean,
+    approx, data) VALUES (?, ?, ?, ?, 1, '', 0, 0, 0, 0, ?)`);
+  for (const [day, fr] of [["2026-11-01", 2.6], ["2026-11-02", 2.3]]) {
+    const drive = `logger/${day}_08-00-00.csv`;
+    env.DB.db.prepare("INSERT INTO drives (source, file, start, data) VALUES ('logger', ?, ?, '{}')")
+      .run(drive, `${day} 08:00:00`);
+    for (const n of [1, 2]) {
+      const B = `DSC_RDC_MESSDATENBLOCK_${n}.`;
+      put.run(drive, B + "LETZTER_REIFENDRUCKWERT", 1e9, 1e9, `[[0,${n === 2 ? fr : 2.6}]]`);
+      put.run(drive, B + "LETZTER_REIFENTEMPERATURWERT", 1e9, 1e9, "[[0,20]]");
+      put.run(drive, B + "SOLLDRUCK", 1e9, 1e9, "[[0,2.6]]");
+      put.run(drive, B + "RAD_POSITION_NR", 1e9, 1e9, `[[0,${n - 1}]]`);
+    }
+  }
+  const st = await (await call("GET", "/api/health/tires")).json();
+  assert.equal(st.days, 2);
+  assert.deepEqual(st.tires.slice(0, 2).map((t) => [t.wheel, t.flags]),
+    [["front left", []], ["front right", ["low"]]]);
+  const viaMcp = await toolData("tire_status");
+  assert.deepEqual(viaMcp.tires[1].flags, ["low"]);
+});

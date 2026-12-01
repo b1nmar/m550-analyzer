@@ -65,6 +65,7 @@ import { backfillPieces, drainValues, getValues, markValues, migrateValues, piec
 import { DETAILS, DETAILS_SCHEMA, ingestDetails, withDetails } from "./faultdetails.js";
 import { excludeDrive, HEALTH_SCHEMA, healthDetail, healthOverview, levelOf, rebuildHealth,
   updateHealth } from "./health.js";
+import { loadTires } from "./tires.js";
 import { HEALTH_PAGE } from "./healthpage.js";
 import { getUnits, PREFS_SCHEMA, putUnits, UnitsError, withUnits } from "./units.js";
 
@@ -1347,7 +1348,8 @@ export const TOOLS = [
       "oil >= 90 °C), compared in RPM x load cells against the same channel's last 10 " +
       "healthy drives, and two values a drive: AMBIENT, the outside air's average (context " +
       "only, never in a drive's level) and BATT_REST, the battery before the engine started " +
-      "(V; only where a log caught it with the ignition on before the start): a robust " +
+      "(V; where a log caught it with the ignition on before the start, else the board's " +
+      "note of it as it found the car): a robust " +
       "z-score per channel (0 normal; |score| >= 2 watch, >= 3 alert), the drive's value " +
       "and the normal band (both sample-weighted over the cells scored). Without drive: " +
       "the drives' scores, newest first: the last `limit` (default 10, up to 50, as many " +
@@ -1365,6 +1367,18 @@ export const TOOLS = [
       flagged_only: { type: "boolean", description: "Only channels at watch or alert in " +
         "some drive shown" },
       limit: { type: "integer", description: "Drives, newest first: default 10, up to 50" } } },
+  },
+  {
+    name: "tire_status",
+    description: "Tire pressures from the tire pressure monitor, judged on each day's first " +
+      "(cold) logger drive, its first reading brought to 20 °C: per sensor its wheel, the " +
+      "pressure the car wants for it (target_bar; 38/42 psi front/rear where the car hasn't " +
+      "said), the latest cold reading (bar as read, c, bar20), under_bar (how far under the " +
+      "target), loss_bar_week (its fall per week since it was last pumped up, over the last " +
+      "6 weeks) against the other three's median (others_bar_week), and flags: low (3 psi, " +
+      "0.207 bar, or more under) and losing (falling 0.05 bar a week or more faster than the " +
+      "others). history: [day, bar20] for each day's first drive. Pressures in bar.",
+    inputSchema: { type: "object", properties: {} },
   },
   {
     name: "drive_faults",
@@ -1523,6 +1537,7 @@ async function callTool(env, name, a, who) {
     // The stored details are long; ask for one code to see them.
     return { faults: all.map(({ details, ...f }) => ({ ...f, has_details: !!details })) };
   }
+  if (name === "tire_status") return loadTires(env);
   if (name === "drive_health") {
     if (a.drive && a.channel) {
       const d = await healthDetail(env, String(a.drive), String(a.channel));
@@ -1870,6 +1885,9 @@ async function healthApi(request, env, url, who) {
   const q = Object.fromEntries(url.searchParams);
   if (url.pathname === "/api/health" && request.method === "GET") {
     return json(await healthOverview(env, q));
+  }
+  if (url.pathname === "/api/health/tires" && request.method === "GET") {
+    return json(await loadTires(env));
   }
   if (url.pathname === "/api/health/cell" && request.method === "GET") {
     const d = await healthDetail(env, String(q.drive || ""), String(q.channel || ""));

@@ -187,6 +187,16 @@ the dashboard shows, to the second; `lib/logger/carclock.h`), read once
 before the drive starts. Only if neither answers is it `nt-<boot>-<n>`,
 dated by the Worker from its upload.
 
+The battery before the start: as the board finds the car it reads the
+battery (`IUIBS`) with the engine speed and, with the engine off, notes it
+in the drive's first row ("battery before start 12.41 V") and sends it in
+each check-in (`battery_rest_v`). The crank can reset the board before a
+row is written, so it's kept in RTC memory too, which a reset that doesn't
+take the power away leaves alone: the next boot notes it ("... (the boot
+before, ended by a reset)"), until the engine is seen running. The cloud
+uses it for Health's "Battery before start" when no log caught the wait
+with the ignition on.
+
 How a drive ends (each noted in its last row's Event column, "end: <why>"):
 
 - **Parked:** the selector in P (`EGS_ISTGANG.FAHRSTUFE`) and the engine

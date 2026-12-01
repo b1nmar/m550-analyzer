@@ -858,16 +858,24 @@ after the first week of drives, and what's left.
       Memory allocation failed" while logging; it came at the next look
       once parked. Harmless as is (it tries every 10 minutes), but a
       download could wait for the drive to end instead of failing in it.
-- [ ] **Tire pressure flags (29 Nov):** the drive rows carry `tire_1`-`tire_4`
-      (mean) and `tire_temp_*` (max), but nothing judges them. Flag a tire
-      about 3 psi under the recommended pressure (38 front, 42 rear, cold), and
-      one losing pressure faster than the other three, judged on each day's
-      first (cold) drive so heat doesn't hide a slow leak.
-- [ ] **Battery at every board boot (29 Nov):** read the battery voltage as
-      the first thing the board does at power-on, before the crank (the crank
-      can reset the board, so a reading taken later may never happen). Send it
-      in the check-in or the drive's first row; the Health tab's "Battery
-      before start" falls back to it when the drive has no ignition-on log.
+- [x] **Tire pressure flags (29 Nov, done 1 Dec):** `tires.js`, the Health
+      tab's Tires card, `GET /api/health/tires`, MCP `tire_status`. Each
+      day's first drive's first reading per sensor, brought to 20 °C, against
+      what the car wants for that wheel (its SOLLDRUCK: 2.6 bar front, 2.9
+      rear; 38/42 psi where it hasn't said). Low: 3 psi or more under.
+      Losing: falling 0.05 bar a week faster than the other three since
+      last pumped up. On the 37 days stored (1 Dec): all four within 0.05
+      bar of what the car wants, none losing faster, so nothing flagged.
+      The RDC's "last" reading at a drive's start can be the previous
+      drive's warm one; its own temperature brings it to 20 °C all the same.
+- [x] **Battery at every board boot (29 Nov, done 1 Dec):** the board reads
+      the battery with the engine speed as it finds the car and, engine off,
+      notes "battery before start 12.41 V" in the drive's first row and sends
+      `battery_rest_v` in the check-ins, kept in RTC memory through a crank
+      reset (until the engine runs). Health's "Battery before start" falls
+      back to the note (`notedRest`). Not before the link to the car: the
+      board has no battery input of its own. To do: publish the firmware
+      and check the notes.
 - [x] **The Board tab (1 Nov):** a tab beside Health with the board's
       firmware (running, published, where an update is; publish a build from
       the page, its version read from the image) and its card (free space,

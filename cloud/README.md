@@ -11,7 +11,8 @@ serves it to Claude from anywhere:
   `find_events` (over one stored log), `list_channels`, `channel_series`,
   `list_templates`, `logger_status`, `tank_history`, `drive_faults` (one
   logger drive's fault reads with their texts), `channel_check` (the full
-  channel check, and what each module answers) and `drive_health` (the
+  channel check, and what each module answers), `tire_status` (the tire
+  pressure flags, below) and `drive_health` (the
   drives' health scores, newest first: the last `limit`, 10 by default and
   up to 50, as many as fit in a reply, with `total`; or one drive and
   channel's RPM x load cells). `board_command` sends the logger board a
@@ -67,9 +68,11 @@ serves it to Claude from anywhere:
   capacity and internal resistance (`battery_ah`, `battery_mohm`; a tiring
   battery holds less and its resistance climbs), the battery before the
   engine started (`battery_rest_v`, V: the IBS's `IUIBS` while the DME read
-  0 rpm, before its first turn; only in a log that began with the ignition
-  on and the engine still, which the board writes as its own short file
-  just before the drive), and the radiator fan
+  0 rpm, before its first turn, in a log that began with the ignition on
+  and the engine still, which the board writes as its own short file just
+  before the drive; else the board's note "battery before start 12.41 V",
+  read as it found the car with the engine off and kept through a reset by
+  the crank, `drive.js` `notedRest`), and the radiator fan
   (`fan_pct_mean` and `fan_pct_max`, the speed the DME asks for;
   `fan_rpm_max` and `fan_amps_max` from the fan), for trends the warm-only
   Health scores leave out. `POST /api/logger/resummarize` works stored
@@ -304,6 +307,7 @@ All requests need an Access token (a login, or the service token headers
 | `POST /api/logger/values/backfill` | fill in v0, v1 and falls for pieces stored before them, 4,000 a request: `{"done", "next"}`; send `?after=<next>` until `next` is null (meanwhile those pieces are read from their JSON) |
 | `GET /logger/health` | the Health tab: a heatmap of every drive's health scores (channels by group down the side, drives along the bottom; filters by group, dates and flagged channels), and for a channel and drive its value across drives with the normal band and the other bank's (or matching cylinder's) beside it, the drive's RPM x load cells against the baseline, and the drive's raw values at its longest time in a cell; a drive can be left out of the baselines |
 | `GET /api/health` | the scores: `groups` (with `watch` and `alert`), `channels`, `drives` (oldest first: `start`, `warm_min`, `overall`, `level` 0-2, `excluded`), `scores` (`{channel: [[score, cells, value, low, high] or null per drive]}`) and `settings`; `?from=`, `?to=` (dates) narrow the drives |
+| `GET /api/health/tires` | the tire pressure flags (`tires.js`; the Health tab's Tires card, MCP `tire_status`): each day's first logger drive is the cold reading, each sensor's first pressure (`DSC_RDC_MESSDATENBLOCK_1-4.LETZTER_REIFENDRUCKWERT`) brought to 20 °C with the temperature beside it, against the pressure the car wants for that wheel (`SOLLDRUCK`; 2.62/2.9 bar, 38/42 psi, where it hasn't said; the wheel from `RAD_POSITION_NR`, 0 front left to 3 rear right). `low`: the latest 0.207 bar (3 psi) or more under; `losing`: since it was last pumped up (a rise of 0.1 bar), over the last 42 days with 4 days' readings over 7 days at least, falling 0.05 bar a week faster than the other three's median (which fall together with the weather). Read from the stored series, so every drive already uploaded counts |
 | `GET /api/health/cell?drive=&channel=` | one drive and channel: each RPM x load cell's seconds, revolutions, longest visits (UTC), value, baseline median, spread, z and samples (and the cell's mean, median, p95, min and max) |
 | `POST /api/health/exclude` | `{"drive", "excluded"}`: leave a drive out of the baselines (or let it back in) and score every drive again; a person's login only |
 | `POST /api/health/rebuild` | summarize stored drives again from their series, three a request, then score them all: `{"done", "next"}`; send `?after=<next>` until `next` is null; a person's login only |

@@ -1026,6 +1026,29 @@ static const uint32_t RESTART_HUNG = 0x48554e47;
 static RTC_NOINIT_ATTR uint32_t restartWhy;
 static bool restartedHung = false;           // this boot's, read once in setup()
 
+// The battery with the engine off, read as the car is first found (before
+// the crank, which can reset the board before a row is ever written): in
+// the drive's notes ("battery before start 12.41 V") and the check-ins.
+// Kept in RTC memory too, which a reset that doesn't take the power away
+// (the crank's dip) leaves alone, so the boot after the crank still has it;
+// gone once the engine is seen running.
+struct RestBattery { uint32_t magic; uint32_t boot; float v; };
+static const uint32_t REST_MAGIC = 0x42415454;
+static RTC_NOINIT_ATTR RestBattery restKept;
+static std::atomic<double> restV{NAN};       // this boot's, or the boot's before the reset
+static uint32_t restBoot = 0;                // which boot read it
+
+static void restRead(double v) {
+  restV = v;
+  restBoot = bootCount;
+  restKept = {REST_MAGIC, bootCount, (float)v};
+}
+
+static void restSpent() {
+  restKept.magic = 0;
+  restV = NAN;
+}
+
 static const char* resetReason() {
   if (restartedHung) return "logging loop stuck";
   switch (esp_reset_reason()) {
@@ -1178,6 +1201,12 @@ static void startDrive() {
            (unsigned)table.channels.size(), from.c_str(),
            !timeKnown() ? "; clock unknown" : clockFromCar ? "; clock from the car" : "");
   addNote(start);
+  if (!isnan(restV.load())) {
+    char rest[80];
+    snprintf(rest, sizeof(rest), "battery before start %.2f V%s", restV.load(),
+             restBoot == bootCount ? "" : " (the boot before, ended by a reset)");
+    addNote(rest);
+  }
   static bool whereNoted = false;            // the boot's first drive only
   if (!resetWhere.empty() && !whereNoted) {
     std::string w = resetWhere;
@@ -1634,8 +1663,10 @@ static void watchCar() {
     lastGear = (int)gear;
   }
   if (!isnan(rpm)) {
-    if (rpm >= RUNNING_RPM) engineRan = true;
-    else if (rpm < STOPPED_RPM && engineRan) { engineRan = false; snapshotWhy = "engine off"; }
+    if (rpm >= RUNNING_RPM) {
+      engineRan = true;
+      if (!isnan(restV.load())) restSpent();
+    } else if (rpm < STOPPED_RPM && engineRan) { engineRan = false; snapshotWhy = "engine off"; }
   }
   // The end of a drive: in P with the engine off (both read lately), held.
   const bool parkedOff = lastGear == GEAR_P && !isnan(gear) && !isnan(rpm) && rpm < STOPPED_RPM;
@@ -2735,6 +2766,7 @@ static const std::string& beatJson(bool boot, bool buffered = false) {
   const double gear = live(GEAR);
   if (!isnan(gear) && gear >= 0 && gear <= 4) jsonText(j, "gear", gears[(int)gear]);
   jsonNumber(j, "battery_v", live(BATTERY), 2);
+  if (!isnan(restV.load())) jsonNumber(j, "battery_rest_v", restV.load(), 2);
   jsonNumber(j, "coolant_c", live(COOLANT), 1);
   jsonNumber(j, "oil_c", live(OIL), 1);
   double lat = live(LAT), lon = live(LON);
@@ -4440,12 +4472,13 @@ static bool reconnect() {
 // car going quiet ends the wait (SEARCH).
 static const uint32_t PARKED_END_MS = 60000, PARKED_POLL_MS = 2000;
 
-static void pollParked(bool now = false) {
+static void pollParked(bool now = false, bool battery = false) {
   static uint32_t last = 0;
   if (!now && millis() - last < PARKED_POLL_MS) { delay(20); return; }
   last = millis();
   std::vector<std::vector<size_t>> singles;
-  for (Live k : {RPM, GEAR}) {
+  for (Live k : {RPM, GEAR, BATTERY}) {
+    if (k == BATTERY && !battery) continue;
     if (liveCh[k] < 0) continue;
     for (size_t i = 0; i < plan.reads.size(); i++) {
       const std::vector<uint32_t>& chs = plan.reads[i].channels;
@@ -4471,8 +4504,11 @@ static bool unparked() {
 // otherwise leave a minute's stub of a drive). Without the selector or the
 // engine speed to go by, a drive, as before.
 static State driveOrPark() {
-  pollParked(true);
-  const double gear = live(GEAR), rpm = live(RPM);
+  pollParked(true, true);
+  const double gear = live(GEAR), rpm = live(RPM), battery = live(BATTERY);
+  if (!isnan(battery) && battery > 5 && battery < 20 && !isnan(rpm) && rpm < STOPPED_RPM) {
+    restRead(battery);
+  }
   const bool parked = !isnan(gear) && (int)gear == GEAR_P && !isnan(rpm) && rpm < STOPPED_RPM;
   if (!parked || connectionLost) {
     startDrive();
@@ -4506,6 +4542,13 @@ void setup() {
   bootCount = prefs.getUInt("boots", 0) + 1;
   prefs.putUInt("boots", bootCount);
   prefs.end();
+  if (restKept.magic == REST_MAGIC && restKept.boot + 1 == bootCount && restKept.v > 5 &&
+      restKept.v < 20) {
+    restV = restKept.v;                      // the boot before this one's, ended by the crank
+    restBoot = restKept.boot;
+  } else {
+    restKept.magic = 0;
+  }
   out.printf("\nm550 logger (read-only), firmware %s, boot %u after %s, PSRAM %u KB\n", FW_VERSION,
              (unsigned)bootCount, resetReason(), (unsigned)(ESP.getPsramSize() / 1024));
   if (!resetWhere.empty()) out.printf("[boot] the last boot ended at: %s\n", resetWhere.c_str());

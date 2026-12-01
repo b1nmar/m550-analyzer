@@ -145,6 +145,16 @@ test("logger extras: the battery before the engine's first turn", () => {
   // Never turned (the ignition only): the whole log.
   assert.equal(loggerExtras(readLog("Time,INMOT,IUIBS\n0,0,12000\n1,0,11980\n"))
     .battery_rest_v, 11.99);
+  // Running as the log began, but the board read it as it found the car
+  // (the crank reset it before a row): its note, in the start's cell or after it.
+  const noted = (event) => loggerExtras(readLog("Time,INMOT,IUIBS,Event\n" +
+    `0,1350,11760,"${event}"\n1,1360,14400,\n`)).battery_rest_v;
+  assert.equal(noted("start VIN WBA00000000000000; boot 7 after power on; battery before start 12.41 V"), 12.41);
+  assert.equal(noted("battery before start 12.4 V (the boot before, ended by a reset)"), 12.4);
+  assert.equal(noted("start VIN WBA00000000000000; boot 7 after power on"), null);
+  // A reading of its own wins over the note.
+  assert.equal(loggerExtras(readLog("Time,INMOT,IUIBS,Event\n0,0,12000,battery before start 12.5 V\n" +
+    "1,0,11980,\n")).battery_rest_v, 11.99);
 });
 
 test("logger extras: the rate each tier got, from the board's notes", () => {
