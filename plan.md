@@ -801,7 +801,7 @@ after the first week of drives, and what's left.
       bins (RPM 400-900-1,500-2,000-2,500-3,000-4,000-8,000; load 0-20-35-
       50-70-100 %) suit the drives logged; misfire rates need longer drives
       (1,000 revolutions a cell) before they score. Then more channels.
-- [ ] **Uploads that failed part way, and the Health tab's review (29 Nov):**
+- [x] **Uploads that failed part way, and the Health tab's review (29 Nov):**
       the Worker's logs (7 days kept) had 15 D1 failures, in bursts as the
       board uploaded, and each left a drive half in: 23 Nov 08:06, 25 Nov
       19:14 and 28 Nov 17:48 with series but no drive row (not in History,
@@ -818,10 +818,11 @@ after the first week of drives, and what's left.
       the outside air, a drive needs 3 minutes warm (from 1), "battery
       before start" only from an ignition-on log that went nowhere; the
       page keeps its scroll, filters by the local date, and survives a
-      rebuild that drops the open drive. After deploying: reingest the four
-      drives (and 25 Nov 21:54's sweep), then the Health tab's Rebuild
-      (summaries v3). Merged 30 Nov (#160).
-- [ ] **The 106.4 misfires were the card's stale bytes (30 Nov):** not a
+      rebuild that drops the open drive. Merged and deployed 30 Nov (#160);
+      the four drives reingested the same day (25 Nov 21:54's sweep is only
+      a header, so it had nothing to store). Left: the Health tab's Rebuild
+      (summaries v3), with a person's login.
+- [x] **The 106.4 misfires were the card's stale bytes (30 Nov):** not a
       decode. In `2026-11-14_13-43-36.csv`, after the 594.777 s row, 561
       bytes of an older buffer (a line's tail, the 592.717 row again, a
       592.857 row spliced onto a newer one's end, 76 of 97 fields) stand
@@ -831,10 +832,32 @@ after the first week of drives, and what's left.
       sector, which the card said took and didn't keep. Now a retried
       write is read back and written again until it matches (else it
       fails and the file reopens and rewrites); the app's and the Worker's
-      readers skip a row earlier than one already read. To do: publish
-      the firmware; after the Worker deploys, reingest
-      `2026-11-14_13-43-36.csv` (its series still hold the bad row); watch
-      the notes for "read back wrong".
+      readers skip a row earlier than one already read. Merged 30 Nov
+      (#161); `2026-11-14_13-43-36.csv` reingested (its cylinders now read
+      0); firmware `20261130-1330-84e035e` on the board from 30 Nov 13:00. It
+      caught one that evening: `disk: write 1 at 1109558: read back right
+      after writing again 1` (19:54 drive, 182.6 s), the same card saying
+      it took a write it didn't keep. No row in the day's files goes back.
+- [x] **D1 "overloaded" on every sweep upload (30 Nov):** with 600k pieces
+      stored (1.1 GB), a sweep file's upload read every stored piece of its
+      5,600 channels twice (the unit lookup, 525k rows, and the
+      channel_values refresh) and wrote 7 MB back to back; D1 refused
+      everything for about 10 s, the board's check-ins and the Board tab
+      ("internal error") too, and the 503 had the board send the file again
+      into the same. Units now come from `channel_units`, an upload marks
+      its channels (`values_dirty`) and each check-in or values read brings
+      150 up to date, and a sweep's inserts pause 250 ms apart. Deployed
+      1 Dec (#162). To do: check the first drive after it uploads its sweep
+      in one try, with no overload in the Worker's logs.
+- [ ] **The card in the car is failing (30 Nov):** the two evening drives
+      had a write the card said it took but didn't keep, two failed writes
+      (the file opened again) and a read that took 4 tries (944 ms). The
+      firmware copes, but replace the card with a new, good one.
+- [ ] **An update's download during a drive can't get TLS memory (30 Nov):**
+      "download of 20261130-1330-84e035e failed: can't connect; TLS: SSL -
+      Memory allocation failed" while logging; it came at the next look
+      once parked. Harmless as is (it tries every 10 minutes), but a
+      download could wait for the drive to end instead of failing in it.
 - [ ] **Tire pressure flags (29 Nov):** the drive rows carry `tire_1`-`tire_4`
       (mean) and `tire_temp_*` (max), but nothing judges them. Flag a tire
       about 3 psi under the recommended pressure (38 front, 42 rear, cold), and

@@ -445,7 +445,8 @@ and rollback code; move it on purpose and bench-test an update after.
 The board asks for it soon after Wi-Fi comes up and every 10 minutes. For a
 version other than its own (an older one too: publishing the old build is
 how to go back), it downloads the image to the card, during a drive as well,
-and checks its size and SHA-256. It installs it into the other app slot at
+and checks its size and SHA-256 (a download that can't get the RAM for TLS while
+logging fails and comes at the next look, 10 minutes on). It installs it into the other app slot at
 the next power-on, before it looks for the car (about 10 s, once), or after
 a minute idle with Wi-Fi up and away from the car (on the bench: not while
 parked in the car, where the power may go before the new build checks in),
