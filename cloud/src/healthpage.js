@@ -89,6 +89,10 @@ table.grid td.sel { outline: 2px solid var(--accent); outline-offset: -1px; }
 .facts div span { display: block; font-size: 12px; color: var(--muted); }
 .facts div b { font-variant-numeric: tabular-nums; }
 a { color: var(--accent); }
+table.tires { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+table.tires th, table.tires td { padding: 4px 10px 4px 0; text-align: left; white-space: nowrap; }
+table.tires th { color: var(--muted); font-weight: 600; font-size: 12px; }
+.flag-low, .flag-losing { color: var(--bad); font-weight: 600; }
 .key { font-family: var(--mono); font-size: 12px; color: var(--muted); word-break: break-all; }
 @media (max-width: 640px) {
   .card { padding: 10px; }
@@ -106,6 +110,12 @@ a { color: var(--accent); }
   <nav class="tabs"><a href="/logger">Logger</a><a href="/logger/health" aria-current="page">Health</a><a href="/logger/board">Board</a></nav>
 
   <div id="err" class="msg hide" role="alert"></div>
+
+  <section class="card" id="tiresCard">
+    <h2 style="margin:0 0 6px">Tires</h2>
+    <div class="scroll"><table class="tires" id="tires"></table></div>
+    <p class="muted" id="tiresNote" style="font-size:12.5px;margin:8px 0 0">Loading…</p>
+  </section>
 
   <section class="card">
     <div class="row" style="justify-content:space-between">
@@ -636,7 +646,45 @@ ${displayUnit.toString()}
       render(true);
     });
   }
+  // Tire pressures (tires.js): each day's first drive, at 20 °C.
+  function loadTires() {
+    return get("/api/health/tires").then(function (d) {
+      var p = function (v, delta) {
+        if (v === null || v === undefined) return "–";
+        var t = displayUnit(v, "bar", UNITS, delta);
+        return (delta && t[0] > 0 ? "+" : "") + t[0].toFixed(t[1] === "psi" ? 1 : 2) + " " + t[1];
+      };
+      var rows = d.tires.filter(function (t) { return t.latest; });
+      if (!rows.length) {
+        $("tires").innerHTML = "";
+        $("tiresNote").textContent = "No tire pressure readings in the logger's drives yet.";
+        return;
+      }
+      rows.sort(function (a, b) { return (a.pos === null ? 9 : a.pos) - (b.pos === null ? 9 : b.pos); });
+      $("tires").innerHTML = "<tr><th>Tire</th><th>Cold, at 20 °C</th><th>Wants</th><th>Under</th>" +
+        "<th>Change a week</th><th>Others</th><th>Last cold reading</th><th></th></tr>" +
+        rows.map(function (t) {
+          var flags = t.flags.map(function (f) {
+            return '<span class="flag-' + f + '">' + (f === "low" ? "low" : "losing faster") + "</span>";
+          }).join(", ");
+          return "<tr><td>" + esc(t.wheel || "sensor " + t.sensor) + "</td><td>" + p(t.latest.bar20) +
+            "</td><td>" + p(t.target_bar) + (t.target_from === "default" ? " *" : "") +
+            "</td><td>" + p(t.under_bar, true) + "</td><td>" + p(t.loss_bar_week, true) +
+            "</td><td>" + p(t.others_bar_week, true) + "</td><td>" + esc(t.latest.day) +
+            (t.latest.c !== null ? " (" + Math.round(displayUnit(t.latest.c, "°C", UNITS)[0]) + " " +
+              displayUnit(t.latest.c, "°C", UNITS)[1] + ", read " + p(t.latest.bar) + ")" : "") +
+            "</td><td>" + (flags || '<span class="muted">ok</span>') + "</td></tr>";
+        }).join("");
+      var st = d.settings;
+      $("tiresNote").textContent = "Each day's first drive, its first reading brought to 20 °C (what the car's " +
+        "wanted pressure is for). Low: " + p(st.low_bar) + " or more under. Losing faster: falling " +
+        p(st.loss_gap_bar_week) + " a week more than the other three, since it was last pumped up, over the last " +
+        st.window_days + " days (" + st.min_points + " days' readings at least). " + d.days + " days read." +
+        (rows.some(function (t) { return t.target_from === "default"; }) ? " * the door sticker's, the car hasn't said." : "");
+    });
+  }
   load().catch(fail);
+  loadTires().catch(function (e) { $("tiresNote").textContent = "Tires: " + String(e && e.message || e); });
 })();
 </script>
 </body>

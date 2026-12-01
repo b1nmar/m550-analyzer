@@ -187,6 +187,16 @@ the dashboard shows, to the second; `lib/logger/carclock.h`), read once
 before the drive starts. Only if neither answers is it `nt-<boot>-<n>`,
 dated by the Worker from its upload.
 
+The battery before the start: as the board finds the car it reads the
+battery (`IUIBS`) with the engine speed and, with the engine off, notes it
+in the drive's first row ("battery before start 12.41 V") and sends it in
+each check-in (`battery_rest_v`). The crank can reset the board before a
+row is written, so it's kept in RTC memory too, which a reset that doesn't
+take the power away leaves alone: the next boot notes it ("... (the boot
+before, ended by a reset)"), until the engine is seen running. The cloud
+uses it for Health's "Battery before start" when no log caught the wait
+with the ignition on.
+
 How a drive ends (each noted in its last row's Event column, "end: <why>"):
 
 - **Parked:** the selector in P (`EGS_ISTGANG.FAHRSTUFE`) and the engine
@@ -445,7 +455,8 @@ and rollback code; move it on purpose and bench-test an update after.
 The board asks for it soon after Wi-Fi comes up and every 10 minutes. For a
 version other than its own (an older one too: publishing the old build is
 how to go back), it downloads the image to the card, during a drive as well,
-and checks its size and SHA-256. It installs it into the other app slot at
+and checks its size and SHA-256 (a download that can't get the RAM for TLS while
+logging fails and comes at the next look, 10 minutes on). It installs it into the other app slot at
 the next power-on, before it looks for the car (about 10 s, once), or after
 a minute idle with Wi-Fi up and away from the car (on the bench: not while
 parked in the car, where the power may go before the new build checks in),

@@ -725,7 +725,7 @@ const FAN_PCT = "S_DREH_ELUEFTER_VORG_WM", FAN_RPM = "ELUEFTER_LIN_DREHZ_TESTER"
  * (ambient_c, the median of the first AMBIENT_WINDOW s of readings), the
  * battery sensor's capacity and internal resistance (battery_ah,
  * battery_mohm; medians), the battery before the engine's first turn
- * (battery_rest_v, restingVoltage), and the fan's mean and highest asked-for speed
+ * (battery_rest_v, restingVoltage, else the board's note, notedRest), and the fan's mean and highest asked-for speed
  * (%), highest speed (rpm) and highest current (A). Null where not read. */
 export function startAndFan(logs) {
   logs = [].concat(logs);
@@ -744,7 +744,7 @@ export function startAndFan(logs) {
   const [, mohm] = seriesOf(logs, BATTERY_MOHM);
   const mohms = mohm.filter((x) => x > 0);
   if (mohms.length) out.battery_mohm = pyRound(median(mohms), 3);
-  out.battery_rest_v = restingVoltage(logs);
+  out.battery_rest_v = restingVoltage(logs) ?? notedRest(logs);
   const [, pct] = seriesOf(logs, FAN_PCT);
   if (pct.length) {
     out.fan_pct_mean = pyRound(sum(pct) / pct.length, 1);
@@ -755,6 +755,20 @@ export function startAndFan(logs) {
   const [, amps] = seriesOf(logs, FAN_AMPS);
   if (amps.length) out.fan_amps_max = maxOf(amps);
   return out;
+}
+
+/** The battery before the start as the board noted it ("battery before
+ * start 12.41 V": read as it found the car, the engine off), for a drive
+ * whose log began with the engine already running (the crank reset the
+ * board before it wrote a row); null without the note. */
+export function notedRest(logs) {
+  for (const log of [].concat(logs)) {
+    for (const n of log.notes || []) {
+      const m = /(?:^|; )battery before start (\d+(?:\.\d+)?) V/.exec(n.text);
+      if (m) return pyRound(Number(m[1]), 2);
+    }
+  }
+  return null;
 }
 
 /** The battery's voltage (V) before the engine's first turn: the median of

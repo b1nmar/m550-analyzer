@@ -801,7 +801,7 @@ after the first week of drives, and what's left.
       bins (RPM 400-900-1,500-2,000-2,500-3,000-4,000-8,000; load 0-20-35-
       50-70-100 %) suit the drives logged; misfire rates need longer drives
       (1,000 revolutions a cell) before they score. Then more channels.
-- [ ] **Uploads that failed part way, and the Health tab's review (29 Nov):**
+- [x] **Uploads that failed part way, and the Health tab's review (29 Nov):**
       the Worker's logs (7 days kept) had 15 D1 failures, in bursts as the
       board uploaded, and each left a drive half in: 23 Nov 08:06, 25 Nov
       19:14 and 28 Nov 17:48 with series but no drive row (not in History,
@@ -818,10 +818,11 @@ after the first week of drives, and what's left.
       the outside air, a drive needs 3 minutes warm (from 1), "battery
       before start" only from an ignition-on log that went nowhere; the
       page keeps its scroll, filters by the local date, and survives a
-      rebuild that drops the open drive. After deploying: reingest the four
-      drives (and 25 Nov 21:54's sweep), then the Health tab's Rebuild
-      (summaries v3). Merged 30 Nov (#160).
-- [ ] **The 106.4 misfires were the card's stale bytes (30 Nov):** not a
+      rebuild that drops the open drive. Merged and deployed 30 Nov (#160);
+      the four drives reingested the same day (25 Nov 21:54's sweep is only
+      a header, so it had nothing to store). Left: the Health tab's Rebuild
+      (summaries v3), with a person's login.
+- [x] **The 106.4 misfires were the card's stale bytes (30 Nov):** not a
       decode. In `2026-11-14_13-43-36.csv`, after the 594.777 s row, 561
       bytes of an older buffer (a line's tail, the 592.717 row again, a
       592.857 row spliced onto a newer one's end, 76 of 97 fields) stand
@@ -831,20 +832,50 @@ after the first week of drives, and what's left.
       sector, which the card said took and didn't keep. Now a retried
       write is read back and written again until it matches (else it
       fails and the file reopens and rewrites); the app's and the Worker's
-      readers skip a row earlier than one already read. To do: publish
-      the firmware; after the Worker deploys, reingest
-      `2026-11-14_13-43-36.csv` (its series still hold the bad row); watch
-      the notes for "read back wrong".
-- [ ] **Tire pressure flags (29 Nov):** the drive rows carry `tire_1`-`tire_4`
-      (mean) and `tire_temp_*` (max), but nothing judges them. Flag a tire
-      about 3 psi under the recommended pressure (38 front, 42 rear, cold), and
-      one losing pressure faster than the other three, judged on each day's
-      first (cold) drive so heat doesn't hide a slow leak.
-- [ ] **Battery at every board boot (29 Nov):** read the battery voltage as
-      the first thing the board does at power-on, before the crank (the crank
-      can reset the board, so a reading taken later may never happen). Send it
-      in the check-in or the drive's first row; the Health tab's "Battery
-      before start" falls back to it when the drive has no ignition-on log.
+      readers skip a row earlier than one already read. Merged 30 Nov
+      (#161); `2026-11-14_13-43-36.csv` reingested (its cylinders now read
+      0); firmware `20261130-1330-84e035e` on the board from 30 Nov 13:00. It
+      caught one that evening: `disk: write 1 at 1109558: read back right
+      after writing again 1` (19:54 drive, 182.6 s), the same card saying
+      it took a write it didn't keep. No row in the day's files goes back.
+- [x] **D1 "overloaded" on every sweep upload (30 Nov):** with 600k pieces
+      stored (1.1 GB), a sweep file's upload read every stored piece of its
+      5,600 channels twice (the unit lookup, 525k rows, and the
+      channel_values refresh) and wrote 7 MB back to back; D1 refused
+      everything for about 10 s, the board's check-ins and the Board tab
+      ("internal error") too, and the 503 had the board send the file again
+      into the same. Units now come from `channel_units`, an upload marks
+      its channels (`values_dirty`) and each check-in or values read brings
+      150 up to date, and a sweep's inserts pause 250 ms apart. Deployed
+      1 Dec (#162). To do: check the first drive after it uploads its sweep
+      in one try, with no overload in the Worker's logs.
+- [ ] **The card in the car is failing (30 Nov):** the two evening drives
+      had a write the card said it took but didn't keep, two failed writes
+      (the file opened again) and a read that took 4 tries (944 ms). The
+      firmware copes, but replace the card with a new, good one.
+- [ ] **An update's download during a drive can't get TLS memory (30 Nov):**
+      "download of 20261130-1330-84e035e failed: can't connect; TLS: SSL -
+      Memory allocation failed" while logging; it came at the next look
+      once parked. Harmless as is (it tries every 10 minutes), but a
+      download could wait for the drive to end instead of failing in it.
+- [x] **Tire pressure flags (29 Nov, done 1 Dec):** `tires.js`, the Health
+      tab's Tires card, `GET /api/health/tires`, MCP `tire_status`. Each
+      day's first drive's first reading per sensor, brought to 20 °C, against
+      what the car wants for that wheel (its SOLLDRUCK: 2.6 bar front, 2.9
+      rear; 38/42 psi where it hasn't said). Low: 3 psi or more under.
+      Losing: falling 0.05 bar a week faster than the other three since
+      last pumped up. On the 37 days stored (1 Dec): all four within 0.05
+      bar of what the car wants, none losing faster, so nothing flagged.
+      The RDC's "last" reading at a drive's start can be the previous
+      drive's warm one; its own temperature brings it to 20 °C all the same.
+- [x] **Battery at every board boot (29 Nov, done 1 Dec):** the board reads
+      the battery with the engine speed as it finds the car and, engine off,
+      notes "battery before start 12.41 V" in the drive's first row and sends
+      `battery_rest_v` in the check-ins, kept in RTC memory through a crank
+      reset (until the engine runs). Health's "Battery before start" falls
+      back to the note (`notedRest`). Not before the link to the car: the
+      board has no battery input of its own. To do: publish the firmware
+      and check the notes.
 - [x] **The Board tab (1 Nov):** a tab beside Health with the board's
       firmware (running, published, where an update is; publish a build from
       the page, its version read from the image) and its card (free space,
