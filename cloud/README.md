@@ -131,7 +131,9 @@ serves it to Claude from anywhere:
   outside reading, no score), so a cool night doesn't alert. Two rows are
   one value a drive (`kind: "drive"`): `AMBIENT`, the outside air's average
   over the whole drive, scored against the last 10 drives for its colour but
-  context only (never in a drive's level or worst channel), and
+  context only (never in a drive's level or worst channel; gearbox oil and
+  the after-cat models are context too, scored by cell but following the
+  driving and the weather more than the car's health), and
   `BATT_REST`, the battery before the start (the drive row's
   `battery_rest_v`, else the ignition-on log just before it, one that went
   nowhere, that caught it and ended within 5 minutes of the drive's start).

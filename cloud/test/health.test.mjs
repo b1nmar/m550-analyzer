@@ -113,6 +113,19 @@ test("gearbox oil is scored over the outside air, like intake air", () => {
   assert.equal(s.channels.EGS_GETRIEBEOELTMEPERATUR.cells["2.2"][2], 60);
 });
 
+test("gearbox oil and the after-cat models are context: scored, never the drive's level", () => {
+  for (const key of ["EGS_GETRIEBEOELTMEPERATUR", "TEMP_NACH_KAT_MODELL", "TEMP_NACH_KAT_MODELL@0x13"]) {
+    assert.ok(CHANNELS.find((c) => c.key === key).context, key);
+  }
+  const cat = (v) => ({ TEMP_NACH_KAT_MODELL: { name: "TEMP_NACH_KAT_MODELL", unit: "°C",
+    cells: { "2.2": [100, v, v, v, v, v] } } });
+  const out = scoreDrives([600, 610, 590, 605, 400].map((v, i) =>
+    ({ drive: `d${i}`, start: i * 1000, summary: { channels: cat(v) } })));
+  assert.ok(out[4].scores.TEMP_NACH_KAT_MODELL[0] < -3);    // far below its band...
+  assert.equal(out[4].level, null);                         // ...but the drive isn't flagged
+  assert.equal(out[4].overall, null);
+});
+
 test("the overview's `to`: a date takes in its day, a time ends there", async () => {
   const at = (iso) => Date.parse(iso) / 1000;
   const rows = ["2026-11-05T10:00:00Z", "2026-11-05T20:00:00Z", "2026-11-06T10:00:00Z"]

@@ -34,7 +34,9 @@
  * others for its colour but only context (never in a drive's level or
  * worst channel), and the battery before the engine started, where a log
  * caught it (drive.js restingVoltage: this drive's own log, or the short
- * one the board wrote while the ignition was on just before it).
+ * one the board wrote while the ignition was on just before it). Gearbox
+ * oil and the after-cat models are context too: scored by cell and shown,
+ * but they follow the driving and the weather, so never set a drive's level.
  */
 
 import { AMBIENT } from "./drive.js";
@@ -123,13 +125,16 @@ CHANNELS.push(
   ch("AMBIENT", "temps", "Outside air (average)", AMBIENT, "°C", 2,
     { kind: "drive", context: true }),
   // Over the outside air too: on cool evenings it read 5 to 12 below its
-  // band with the engine fully warm (19-23 Nov).
+  // band with the engine fully warm (19-23 Nov). It and the after-cat
+  // models are context, like the outside air: they follow how the car was
+  // driven (short runs, light load, the weather) more than its health, and
+  // were 31 of the 33 alerts at the 1 Dec rebuild, nearly all low.
   ch("EGS_GETRIEBEOELTMEPERATUR", "temps", "Gearbox oil over outside",
-    ["EGS_GETRIEBEOELTMEPERATUR"], "°C", 1, { over: AMBIENT, delta: true }),
+    ["EGS_GETRIEBEOELTMEPERATUR"], "°C", 1, { over: AMBIENT, delta: true, context: true }),
   ch("TEMP_NACH_KAT_MODELL", "temps", "After cat, bank 1", ["TEMP_NACH_KAT_MODELL"],
-    "°C", 10, { pair: "TEMP_NACH_KAT_MODELL" + B2 }),
+    "°C", 10, { pair: "TEMP_NACH_KAT_MODELL" + B2, context: true }),
   ch("TEMP_NACH_KAT_MODELL" + B2, "temps", "After cat, bank 2",
-    ["TEMP_NACH_KAT_MODELL" + B2], "°C", 10, { pair: "TEMP_NACH_KAT_MODELL" }),
+    ["TEMP_NACH_KAT_MODELL" + B2], "°C", 10, { pair: "TEMP_NACH_KAT_MODELL", context: true }),
   ch("IPLAD", "boost", "Boost pressure", ["IPLAD"], "hPa", 20, { rel: 0.01 }),
 );
 const misfire = (n) => `ZAEHLER_AUSSETZERK_ZYL${n}`;
