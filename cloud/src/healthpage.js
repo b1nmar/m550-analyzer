@@ -515,7 +515,7 @@ ${displayUnit.toString()}
       ["Normal", s && s[3] != null ? fmt(dv(c, s[3])) + " to " + fmt(dv(c, s[4])) : "–"],
       ["Cells scored", s ? s[1] : 0],
       ["Warm", d.warm_min + " min"],
-    ].map(function (f) { return "<div><span>" + esc(f[0]) + "</span><b>" + esc(f[1]) + "</b></div>"; }).join("");
+    ].concat(c.context ? [["Counts", "context only, never the drive's level"]] : []).map(function (f) { return "<div><span>" + esc(f[0]) + "</span><b>" + esc(f[1]) + "</b></div>"; }).join("");
   }
 
   $("grid").addEventListener("click", function (ev) {

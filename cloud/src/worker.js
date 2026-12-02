@@ -1343,8 +1343,9 @@ export const TOOLS = [
     name: "drive_health",
     description: "Drive health: each drive's channels (fuel trims and lambda per bank, knock " +
       "retard, spark burn time and misfires per cylinder, coolant, oil temperature and " +
-      "pressure, intake air over the outside air, gearbox oil, after-catalyst " +
-      "temperatures, boost, battery) with the engine fully warm (coolant ITKUM >= 95 °C, " +
+      "pressure, intake air over the outside air, gearbox oil and after-catalyst " +
+      "temperatures (these two context only, never in a drive's level: they follow the " +
+      "driving and the weather), boost, battery) with the engine fully warm (coolant ITKUM >= 95 °C, " +
       "oil >= 90 °C), compared in RPM x load cells against the same channel's last 10 " +
       "healthy drives, and two values a drive: AMBIENT, the outside air's average (context " +
       "only, never in a drive's level) and BATT_REST, the battery before the engine started " +
