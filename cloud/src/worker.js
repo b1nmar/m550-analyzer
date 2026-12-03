@@ -1347,10 +1347,11 @@ export const TOOLS = [
       "temperatures (these two context only, never in a drive's level: they follow the " +
       "driving and the weather), boost, battery) with the engine fully warm (coolant ITKUM >= 95 °C, " +
       "oil >= 90 °C), compared in RPM x load cells against the same channel's last 10 " +
-      "healthy drives, and two values a drive: AMBIENT, the outside air's average (context " +
+      "healthy drives, and values a drive: AMBIENT, the outside air's average (context " +
       "only, never in a drive's level) and BATT_REST, the battery before the engine started " +
       "(V; where a log caught it with the ignition on before the start, else the board's " +
-      "note of it as it found the car): a robust " +
+      "note of it as it found the car), BATT_START_DIP (V, the DME's voltage dip of its last " +
+      "engine start) and BATT_SOC (%, the battery's charge): a robust " +
       "z-score per channel (0 normal; |score| >= 2 watch, >= 3 alert), the drive's value " +
       "and the normal band (both sample-weighted over the cells scored). Without drive: " +
       "the drives' scores, newest first: the last `limit` (default 10, up to 50, as many " +

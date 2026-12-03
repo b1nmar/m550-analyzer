@@ -597,6 +597,17 @@ Alle Kanäle,All channels
 Allgemeine Abbruchkriterien für Adaptionen nicht erfüllt (Notprogramme oder auch Sonderzustände die Adaptionsgüte beeinflussen),General abort criteria for adaptations not met (emergency programs or special states affecting adaptation quality)
 Allgemeiner Fertigungs- und Energiesparmode,General production and energy-saving mode
 Alternative Konfiguration,Alternative configuration
+Alterungsindex auf Basis Bzd_sulfind,Ageing index from sulphation (standing time)
+Alterungsindex auf Basis Bzd_tiefentlabs,Ageing index from deep discharges
+Alterungsindex auf Basis C_ist,Ageing index from actual capacity
+Alterungsindex auf Basis Entladehistogramm im MSA-Stopp,Ageing index from the discharge histogram in auto start-stop
+Alterungsindex auf Basis Entladehistogramm im Stand,Ageing index from the discharge histogram while parked
+Alterungsindex auf Basis Innenwiderstand,Ageing index from internal resistance
+Alterungsindex auf Basis Ladehistogramm waehrend der Fahrt,Ageing index from the charge histogram while driving
+Alterungsindex auf Basis Qv_h2o_zg,Ageing index from water loss
+Alterungsindex auf Basis SoC-abhaengiger Zyklenzaehler,Ageing index from the charge-dependent cycle counter
+Alterungsindex auf Basis Zelldefekt,Ageing index from cell defect
+Alterungsindex auf Basis von weiteren Kriterien,Ageing index from further criteria
 Alterungszustand Dualspeichersystem lesen Klammerung mit: HAS_FEPM==1 && BMW_DUASTO_SC==1,Read dual storage system state of health. Bracketing with: HAS_FEPM==1 && BMW_DUASTO_SC==1
 Am Bus bereitgestellte Maximaldrehzahl des Verbrennungsmotors,Combustion engine maximum speed provided on the bus
 Am Bus bereitgestellter Fahrpedalwert,Accelerator pedal value provided on the bus
@@ -1350,6 +1361,7 @@ Batteriespannung; vom AD-Wandler erfasster Wert (16Bit aus 10Bit-Erfassung),Batt
 Batteriestrom der ZSE-Batterei von ZSW-IBS gemessen,Battery current of ZSE battery measured by ZSW IBS
 Batterietemperatur,Battery temperature
 Batteriewechsel,Battery replacement
+Batteriezustand,Battery condition
 Baukasten Client und Messung basiert auf Ersatzwerten,Modular-system client and measurement based on substitute values
 Bauteiltemperatur Rohwert,Component temperature raw value
 Bedi. Vanos Einlass im Anschlag,Condition intake VANOS at stop
@@ -3435,6 +3447,7 @@ Grundadaptionszaehler CVO Temperaturpunkt 3,Basic adaptation counter CVO tempera
 Grundstellung,Home position
 Gueltigkeit der GPS Position,GPS position validity
 Gueltigkeits-Pruefung schlug fehl,Validity check failed
+Gueltigkeitssignal IBS-Werte,Battery sensor values valid
 "Gurtkraftbegrenzer Beifahrer; 0x10 = gesperrt,  0x01 = freigegeben,  0x00 = nicht vorhanden","Belt force limiter, front passenger; 0x10 = locked, 0x01 = enabled, 0x00 = not present"
 "Gurtkraftbegrenzer Fahrer; 0x10 = gesperrt,  0x01 = freigegeben,  0x00 = nicht vorhanden","Belt force limiter, driver; 0x10 = locked, 0x01 = enabled, 0x00 = not present"
 "Gurtschlossstrammer  Fahrer; 0x10 = gesperrt,  0x01 = freigegeben,  0x00 = nicht vorhanden","Buckle pretensioner, driver; 0x10 = locked, 0x01 = enabled, 0x00 = not present"
@@ -3560,6 +3573,13 @@ Histogramm Entladungen waehrend der Fahrt Startvoraussetzung: Klammerung: BMW_IB
 Histogramm Erzeuger,Generator histogram
 Histogramm Generator,Alternator histogram
 Histogramm Ladung Fahrt,Histogram of charge while driving
+Histogramm SOC Bereich Qualifier ungueltig,Charge histogram: time with the charge invalid
+Histogramm SOC Bereich zwischen 0% und 40%,Charge histogram: time between 0% and 40%
+Histogramm SOC Bereich zwischen 40% und 60%,Charge histogram: time between 40% and 60%
+Histogramm SOC Bereich zwischen 60% und 70%,Charge histogram: time between 60% and 70%
+Histogramm SOC Bereich zwischen 70% und 80%,Charge histogram: time between 70% and 80%
+Histogramm SOC Bereich zwischen 80% und 90%,Charge histogram: time between 80% and 90%
+Histogramm SOC Bereich zwischen 90% und 100%,Charge histogram: time between 90% and 100%
 Histogramm Zaehler maximale Entladung waehrend Fahrt lesen Klammerung mit: (BMW_FEPM_GEN_SC >= 157) && (BMW_DUALSTO_SC ==1),Read histogram counter for maximum discharge while driving. Bracketing with: (BMW_FEPM_GEN_SC >= 157) && (BMW_DUALSTO_SC ==1)
 Histogramm Zeit im Temperaturbereich,Histogram of time in temperature range
 Histogramm fuer die Batteriespannug bei aktivem Erzeuger,Histogram for the battery voltage with generator active
@@ -3568,6 +3588,33 @@ Histogramm fuer die globale Prioritaet im IAM,Histogram for the global priority 
 Histogramm für das fEPM-Ausgangssignal 'Faktor Energieverfügbarkeit',Histogram for the fEPM output signal 'energy availability factor'
 Histogramm für die MSA-Stoppdauern (Erzeuger aus),Histogram for MSA stop durations (generator off)
 Histogrammdaten Anzahl Umdrehungen des Vorderachstrieblings über Momentenbereiche (Lastkollektiv),Histogram data: number of front axle drive pinion revolutions over torque ranges (load spectrum)
+Historie Innenwiderstand vor 1 Zeiteinheit,Internal resistance 1 time unit ago
+Historie Innenwiderstand vor 2 Zeiteinheiten,Internal resistance 2 time units ago
+Historie Innenwiderstand vor 3 Zeiteinheiten,Internal resistance 3 time units ago
+Historie Innenwiderstand vor 4 Zeiteinheiten,Internal resistance 4 time units ago
+Historie Innenwiderstand vor 5 Zeiteinheiten,Internal resistance 5 time units ago
+Historie Istkapazitaet vor 1 Zeiteinheit,Actual capacity 1 time unit ago
+Historie Istkapazitaet vor 2 Zeiteinheiten,Actual capacity 2 time units ago
+Historie Istkapazitaet vor 3 Zeiteinheiten,Actual capacity 3 time units ago
+Historie Istkapazitaet vor 4 Zeiteinheiten,Actual capacity 4 time units ago
+Historie Istkapazitaet vor 5 Zeiteinheiten,Actual capacity 5 time units ago
+Historie Qualitaetswert Istkapazitaet vor 1 Zeiteinheit,Actual capacity quality 1 time unit ago
+Historie Qualitaetswert Istkapazitaet vor 2 Zeiteinheiten,Actual capacity quality 2 time units ago
+Historie Qualitaetswert Istkapazitaet vor 3 Zeiteinheiten,Actual capacity quality 3 time units ago
+Historie Qualitaetswert Istkapazitaet vor 4 Zeiteinheiten,Actual capacity quality 4 time units ago
+Historie Qualitaetswert Istkapazitaet vor 5 Zeiteinheiten,Actual capacity quality 5 time units ago
+Historie Qualitaetswert SOC vor 1 Zeiteinheit,State of charge quality 1 time unit ago
+Historie Qualitaetswert SOC vor 2 Zeiteinheiten,State of charge quality 2 time units ago
+Historie Qualitaetswert SOC vor 3 Zeiteinheiten,State of charge quality 3 time units ago
+Historie Qualitaetswert SOC vor 4 Zeiteinheiten,State of charge quality 4 time units ago
+Historie Qualitaetswert SOC vor 5 Zeiteinheiten,State of charge quality 5 time units ago
+Historie Ruhestrom,Quiescent current history
+Historie Ruhestromverletzung,Quiescent current violation history
+Historie SOC vor 1 Zeiteinheit,State of charge 1 time unit ago
+Historie SOC vor 2 Zeiteinheiten,State of charge 2 time units ago
+Historie SOC vor 3 Zeiteinheiten,State of charge 3 time units ago
+Historie SOC vor 4 Zeiteinheiten,State of charge 4 time units ago
+Historie SOC vor 5 Zeiteinheiten,State of charge 5 time units ago
 Historie für die Verschiebung der Kennlinie für den Abschaltverhinderer (AV Batterieladezustand),History of the curve shift for the shutdown inhibitor (battery state of charge)
 Historie zur Batteriebelastung bei aktiver Erzeugerentlastung,History of battery load with active generator load relief
 Historienspeicher Abkühlung Basisbatterie Klammerung mit: BMW_FEPM_GEN_SC >= 156,Base battery cooling history memory. Bracketing with: BMW_FEPM_GEN_SC >= 156
@@ -3658,6 +3705,7 @@ Inaktiv,Inactive
 Inalfa,Inalfa
 "Index des Authentisierungs-Devices, mit dem die Wegfahrsperre freigegeben worden ist.",Index of the authentication device with which the immobiliser was released.
 Index fuer den Schaedigungsgrad aller Tiefentladungen,Index for degree of damage from all deep discharges
+Index fuer den aktuellen Alterungszustand der Batterie (SoH),Battery state of health (SoH) index
 Index of hardware modification:  FF: Not supported index,Index of hardware modification: FF: not supported index
 Indicated if CID is ready to display or not (also contained in Status Monitor),Indicates if the CID is ready to display or not (also contained in Status Monitor)
 Indicates if the CID is enabled by the head unit power mode,Indicates if the CID is enabled by the head unit power mode
@@ -3736,10 +3784,12 @@ Innenbeleuchtung Lehne Fahrersitz,"Interior lighting, driver's seat backrest"
 Innenbeleuchtung Mittelkonsole Ablagefach,"Interior lighting, centre console storage compartment"
 Innenraum hinten,Interior rear
 Innenraum vorne,Interior front
+Innenwiderstand aktuell,"Internal resistance, current"
 Innenwiderstand der Batterie,Battery internal resistance
 Innenwiderstand der Nernstzelle der LSU,Internal resistance of LSU Nernst cell
 Innenwiderstand der Nernstzelle der LSU Bank 2,Internal resistance of LSU Nernst cell bank 2
 Innenwiderstand des Speichers,Internal resistance of storage unit
+Innenwiderstand initial,"Internal resistance, initial"
 Innenwiderstandswerte fuer Dualspeichersystem Klammerung mit: HAS_FEPM==1 && BMW_DUASTO_SC==1,Internal resistance values for dual storage system. Bracketing with: HAS_FEPM==1 && BMW_DUASTO_SC==1
 Insassenerkennung ACSM,Occupant detection ACSM
 Integrierter Offset Hubadaption,Integrated offset of lift adaptation
@@ -3807,6 +3857,7 @@ Istdrehzahl EWP_25 LLK2-Kuehlung,Actual speed EWP_25 LLK2 cooling
 Istdrehzahl EWP_26 48V Komponenten-Kuehlung,Actual speed EWP_26 48V component cooling
 Istdrehzahl elektr. Wasserpumpe,Electric water pump actual speed
 Istgang in der Ueberwachungsfunktion aus Gangsensor,Current gear in monitoring function from gear sensor
+Istkapazitaet aktuell,"Actual capacity, current"
 Istkapazitaet der Batterie,Battery actual capacity
 Istmoment Aktor Hinterachse (FR: AVL_TORQ_STAB_BAX_ARS),"Actual torque, rear axle actuator (FR: AVL_TORQ_STAB_BAX_ARS)"
 Istmoment Aktor Vorderachse (FR: AVL_TORQ_STAB_FTAX_ARS),"Actual torque, front axle actuator (FR: AVL_TORQ_STAB_FTAX_ARS)"
@@ -4461,7 +4512,16 @@ MIL-Ansteuerung,MIL activation
 MOST Kommunikationsfehler,MOST communication fault
 MOST-Mode,MOST mode
 MOTOR CHECK,MOTOR CHECK
+MSA Motorstart Batterietemperatur aktuell 2.-schlechtester Wert,"Auto start-stop engine start: battery temperature, second worst"
+MSA Motorstart Batterietemperatur letzter Wert,"Auto start-stop engine start: battery temperature, last"
+MSA Motorstart Batterietemperatur schlechtester Wert,"Auto start-stop engine start: battery temperature, worst"
 MSA Motorstart Spannungseinbruch,MSA engine start voltage dip
+MSA Motorstart Spannungseinbruch 2.-schlechtester Wert,"Auto start-stop engine start: voltage dip, second worst"
+MSA Motorstart Spannungseinbruch letzter Wert,"Auto start-stop engine start: voltage dip, last"
+MSA Motorstart Spannungseinbruch schlechtester Wert,"Auto start-stop engine start: voltage dip, worst"
+MSA Motorstart km-Stand aktuell 2.-schlechtester Wert,"Auto start-stop engine start: odometer, second worst"
+MSA Motorstart km-Stand letzter Wert,"Auto start-stop engine start: odometer, last"
+MSA Motorstart km-Stand schlechtester Wert,"Auto start-stop engine start: odometer, worst"
 MSA Motorstartinformationen Dualspeichersystem lesen Klammerung mit: HAS_FEPM==1 && BMW_DUASTO_SC==1,Read dual storage system MSA engine start information. Bracketing with: HAS_FEPM==1 && BMW_DUASTO_SC==1
 MSA Tabellenversion,MSA table version
 "MSA ist aktuell (L6,L7) kein Abschaltverhinderer für die KL15. Dieses Result ist nur als Vorhalt vorhanden und wird immer mit 0 befüllt.","MSA is currently (L6, L7) not a switch-off preventer for terminal 15. This result is only a placeholder and is always set to 0."
@@ -4648,6 +4708,15 @@ Motordrehzahl,Engine speed
 Motordrehzahl außerhalb Fenster,Engine speed outside window
 Motordrehzahl in rad/s (~10 U/min) des HA-Aktuators (übersetzt mit Planetengetriebe 1/155 zum Stabilisatorwinkel).,Motor speed in rad/s (~10 rpm) of the rear axle actuator (geared via planetary gearbox 1/155 to the stabiliser angle)
 Motordrehzahl in rad/s (~10 U/min) des VA-Aktuators (übersetzt mit Planetengetriebe 1/155 zum Stabilisatorwinkel).,Motor speed in rad/s (~10 rpm) of the front axle actuator (geared via planetary gearbox 1/155 to the stabiliser angle)
+Motorstart Batterietemperatur aktuell 2.-schlechtester Wert,"Engine start: battery temperature, second worst"
+Motorstart Batterietemperatur letzter Wert,"Engine start: battery temperature, last"
+Motorstart Batterietemperatur schlechtester Wert,"Engine start: battery temperature, worst"
+Motorstart Spannungseinbruch 2.-schlechtester Wert,"Engine start: voltage dip, second worst"
+Motorstart Spannungseinbruch letzter Wert,"Engine start: voltage dip, last"
+Motorstart Spannungseinbruch schlechtester Wert,"Engine start: voltage dip, worst"
+Motorstart km-Stand aktuell 2.-schlechtester Wert,"Engine start: odometer, second worst"
+Motorstart km-Stand letzter Wert,"Engine start: odometer, last"
+Motorstart km-Stand schlechtester Wert,"Engine start: odometer, worst"
 "Motorstartfreigabe an CAS 0=keine Freigabe, 1=Motorstart zulassen","Engine start enable to CAS: 0 = not enabled, 1 = engine start allowed"
 Motorstartinformationen Dualspeichersystem lesen Klammerung mit: HAS_FEPM==1 && BMW_DUASTO_SC==1,Read dual storage system engine start information. Bracketing with: HAS_FEPM==1 && BMW_DUASTO_SC==1
 Motorstarttemperatur,Engine start temperature
@@ -5094,8 +5163,11 @@ Qualifierstatus zum FR-Signal: Höhenstand des Rades Hinten Rechts (HR),Qualifie
 Qualifierstatus zum FR-Signal: Höhenstand des Rades Vorne Links (VL),Qualifier status for FlexRay signal: ride height of the front left wheel (FL)
 Qualifierstatus zum FR-Signal: Höhenstand des Rades Vorne Rechts (VR),Qualifier status for FlexRay signal: ride height of the front right wheel (FR)
 Qualitaetswert Innenwiderstand,Internal resistance quality value
+Qualitaetswert Innenwiderstand aktuell (Absoluter Fehler),Internal resistance quality (absolute error)
 Qualitaetswert Istkapazitaet,Actual capacity quality value
+Qualitaetswert Istkapazitaet aktuell,"Actual capacity quality, current"
 Qualitaetswert Ladezustand nach Plausibilisierung im BZEDIAG,Quality value of state of charge after plausibility check in BZEDIAG
+Qualitaetswert SOC aktuell,"State of charge quality, current"
 Qualitaetswert des SOH,SOH quality value
 "Qualität der digitalen Aufnahme: Bereich: 0-15 0-1: Medium nicht lesbar (drive not ok) 2-8: Verzerrung / Stumm Stellen hörbar (drive not ok) 9-14: Medium lesbar, keine Verzerrung hörbar (drive ok) 15: Medium Qualität 100%, z.B. BLER 0 (drive ok)","Digital playback quality. Range: 0-15; 0-1: medium not readable (drive not ok); 2-8: distortion / mute spots audible (drive not ok); 9-14: medium readable, no distortion audible (drive ok); 15: medium quality 100%, e.g. BLER 0 (drive ok)"
 "Querbeschleunigung (voreilend), auf die geregelt wird",Lateral acceleration (leading) used for control
@@ -5435,6 +5507,7 @@ SHUTDOWN_URGENT,SHUTDOWN_URGENT
 SIGNAL UNGUELTIG,Signal invalid
 SIM Mobile Länderkode,SIM mobile country code
 SIM Mobile Netzwerkkode,SIM mobile network code
+SOC aktuell,"State of charge, current"
 SOC der Batterie,Battery SOC
 SOLI: Software Lieferung ID,SOLI: software delivery ID
 SSID vom AP Netzwerk,SSID of the AP network
@@ -8283,7 +8356,10 @@ momentan blinkend,Currently flashing
 momentan nicht aktiv,Currently not active
 momentane Ausgabezuendwinkel,Current output ignition angle
 momentane Ausgabezuendwinkel von Kopplung,Current output ignition angle from coupling
+momentane Klemmenspannung des Speichers,Battery terminal voltage now
 momentane Temperatur Speicher,Current storage unit temperature
+momentane Temperatur des Speichers,Battery temperature now
+momentaner Strom des Speichers,Battery current now
 "ms ECU overall, comparable","ms ECU overall, comparable"
 "ms ECU overall, not comparable","ms ECU overall, not comparable"
 multiplikative Gemischkorrektur der Gemischadaption,Multiplicative mixture correction of the mixture adaptation

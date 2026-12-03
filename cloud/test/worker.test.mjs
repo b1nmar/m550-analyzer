@@ -1391,6 +1391,19 @@ test("what the board's own logic reads is at least medium, whatever the preset s
   assert.equal(tiers.INMOT, "fast");                         // faster already: stays
 });
 
+test("the DME's battery records are read once a drive, answered yet or not, unless absent", async () => {
+  const dip = ["DME_BZEDIAG_MOTORSTART_SPANNUNGSEINBRUCH.MOTORSTART_SPANNUNGSEINBRUCH_LETZTER",
+    "0x12", "0x40C4", 12, 0, "u8", "big", "1", "10", "0", "", "V", "", ""];
+  const soc = ["DME_BZEDIAG_SOC.LADUNGSZUSTAND_AKTUELL", "0x12", "0x40AD", 50, 0, "s8", "big",
+    "1", "1", "0", "", "%", "", ""];
+  await putCatalog({ ...CATALOG, rows: [...CATALOG.rows, dip, soc],
+    answers: { ...CATALOG.answers, "0x12:0x40AD": "absent" } });
+  await presets({ changes: [{ name: "Default", rest: "off", tiers: { INMOT: "fast" } }] });
+  const tiers = Object.fromEntries((await channelRows()).rows.map((x) => [x.name, x.tier]));
+  assert.equal(tiers[dip[0]], "drive");                      // never asked: asked once a drive
+  assert.equal(tiers[soc[0]], undefined);                    // the DME hasn't it: off
+});
+
 test("presets refuse bad tiers, bad names and deleting the active one", async () => {
   await putCatalog();
   const put = (body) => call("PUT", "/api/logger/presets", { body: JSON.stringify(body) });

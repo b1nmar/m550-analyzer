@@ -874,8 +874,16 @@ after the first week of drives, and what's left.
       `battery_rest_v` in the check-ins, kept in RTC memory through a crank
       reset (until the engine runs). Health's "Battery before start" falls
       back to the note (`notedRest`). Not before the link to the car: the
-      board has no battery input of its own. To do: publish the firmware
-      and check the notes.
+      board has no battery input of its own. Published 1 Dec: no note in
+      34 drives. The board powers up with the car and the engine runs by
+      its first read, 13 to 23 s after boot.
+- [x] **The battery from the DME, and read first (3 Dec):** the DME's
+      battery records as a catalog (`DME_BATTERY`: start voltage dips,
+      charge, quiescent current, ageing, the battery sensor), read once a
+      drive; Health's "Battery dip at engine start" and "Battery charge".
+      The board asks the battery and engine speed first once the car
+      answers and notes when ("car answered ... s after boot"). To do:
+      check the DME answers them (not in October's channel check).
 - [x] **The Board tab (1 Nov):** a tab beside Health with the board's
       firmware (running, published, where an update is; publish a build from
       the page, its version read from the image) and its card (free space,

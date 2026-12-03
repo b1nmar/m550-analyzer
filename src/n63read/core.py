@@ -102,7 +102,7 @@ MODULE_MAP_CSV = "G30_module_sgbd_map.csv"
 # and <NAME>_enum_tables.csv for each.
 MODULE_CATALOGS = ("NBTEVO", "GSZFB1", "ACSM5", "DSC_G30N", "BDC_G11",
                    "EPS_G11", "VDP_G11", "LMV_G11", "IHKA_G11", "EKP301",
-                   "PMA_20")
+                   "PMA_20", "DME_BATTERY")
 
 DATA_FILES = (DEFAULT_CSV, FAULT_CSV, STATUS_CSV, ENUM_CSV, FREEZE_CSV, FREEZE_ENUM_CSV,
               MODULE_MAP_CSV)

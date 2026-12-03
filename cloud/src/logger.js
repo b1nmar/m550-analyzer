@@ -352,6 +352,19 @@ export const UNDECODABLE = new Set(["0x01:0x4101"]);
 // standing still, and the check-ins' coolant and battery.
 export const BOARD_NEEDS = { INMOT: "medium", FZG_GESCHWINDIGKEIT_VA_HA_FASCHWERP: "medium",
   "EGS_ISTGANG.FAHRSTUFE": "medium", ITKUM: "medium", IUIBS: "medium" };
+// And by name: the DME's battery records (n63read DME_BATTERY: each engine
+// start's voltage dip, the charge, the current drawn parked, the ageing),
+// once a drive, asked whether they've answered yet or not: the battery
+// before the start can't be read on this car (the board powers up with it,
+// the engine running by its first read), and these are what the car keeps
+// of it. One the DME says it hasn't goes "absent", and off, as any.
+export const BOARD_NEEDS_RE = [[/^DME_BZEDIAG_/, "drive"]];
+
+export function boardNeed(name) {
+  if (BOARD_NEEDS[name]) return BOARD_NEEDS[name];
+  for (const [re, tier] of BOARD_NEEDS_RE) if (re.test(name)) return tier;
+  return null;
+}
 
 const faster = (a, b) => (TIERS.indexOf(a) <= TIERS.indexOf(b) ? a : b);
 
@@ -379,7 +392,7 @@ export function tiersFor(catalog, preset) {
   return catalog.rows.map((r) => {
     const key = `${r[col.module]}:${r[col.did]}`;
     if (UNDECODABLE.has(key) || catalog.answers[key] === "absent") return "off";
-    const need = BOARD_NEEDS[r[col.name]];
+    const need = boardNeed(r[col.name]);
     const named = preset.tiers[r[col.name]];
     let tier;
     if (named) tier = named;

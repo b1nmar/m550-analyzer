@@ -46,7 +46,12 @@ def module_pages():
             continue
         module = int(next(iter(cat.values()))["MODULE"], 16)
         label = core.KNOWN_MODULES.get(module) or core.MODULE_LABELS.get(module, "")
-        pages[name] = ("%s (0x%02X)" % (label, module), name.lower() + ".prg", cat)
+        # The DME's battery records come from the DME's own file.
+        source = DME_PAGE[2] if name == "DME_BATTERY" else name.lower() + ".prg"
+        title = "%s (0x%02X)" % (label, module)
+        if name == "DME_BATTERY":
+            title = "%s, battery records (0x%02X)" % (label, module)
+        pages[name] = (title, source, cat)
     return pages
 
 
