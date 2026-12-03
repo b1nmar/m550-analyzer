@@ -113,6 +113,19 @@ test("gearbox oil is scored over the outside air, like intake air", () => {
   assert.equal(s.channels.EGS_GETRIEBEOELTMEPERATUR.cells["2.2"][2], 60);
 });
 
+test("the DME's start dip and charge are one value a drive", () => {
+  const dip = "DME_BZEDIAG_MOTORSTART_SPANNUNGSEINBRUCH.MOTORSTART_SPANNUNGSEINBRUCH_LETZTER";
+  const soc = "DME_BZEDIAG_SOC.LADUNGSZUSTAND_AKTUELL";
+  for (const [key, name] of [["BATT_START_DIP", dip], ["BATT_SOC", soc]]) {
+    const c = CHANNELS.find((x) => x.key === key);
+    assert.equal(c.kind, "drive");
+    assert.deepEqual(c.names, [name]);
+  }
+  const s = summarize(drive(0, { at: { [dip]: () => 9.6, [soc]: () => 71 } }));
+  assert.equal(s.channels.BATT_START_DIP.cells.drive[2], 9.6);
+  assert.equal(s.channels.BATT_SOC.cells.drive[2], 71);
+});
+
 test("gearbox oil and the after-cat models are context: scored, never the drive's level", () => {
   for (const key of ["EGS_GETRIEBEOELTMEPERATUR", "TEMP_NACH_KAT_MODELL", "TEMP_NACH_KAT_MODELL@0x13"]) {
     assert.ok(CHANNELS.find((c) => c.key === key).context, key);

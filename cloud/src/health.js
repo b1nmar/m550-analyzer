@@ -87,6 +87,8 @@ export const GROUPS = [
 ];
 
 const B2 = "@0x13";
+const START_DIP = "DME_BZEDIAG_MOTORSTART_SPANNUNGSEINBRUCH.MOTORSTART_SPANNUNGSEINBRUCH_LETZTER";
+const SOC = "DME_BZEDIAG_SOC.LADUNGSZUSTAND_AKTUELL";
 const ch = (key, group, label, names, unit, floor, extra = {}) =>
   ({ key, group, label, names, unit, floor, kind: "level", rel: 0, ...extra });
 
@@ -147,6 +149,12 @@ CHANNELS.push(
   ch("IUIBS", "electrical", "Battery voltage", ["IUIBS"], "mV", 100),
   ch("BATT_REST", "electrical", "Battery before start", ["IUIBS"], "V", 0.1,
     { kind: "drive", rest: true }),
+  // What the DME keeps of the battery (n63read DME_BATTERY, read once a
+  // drive): the voltage dip of its last engine start, which a tiring
+  // battery deepens, and its state of charge.
+  ch("BATT_START_DIP", "electrical", "Battery dip at engine start", [START_DIP], "V", 0.2,
+    { kind: "drive" }),
+  ch("BATT_SOC", "electrical", "Battery charge", [SOC], "%", 2, { kind: "drive" }),
 );
 
 const BY_KEY = new Map(CHANNELS.map((c) => [c.key, c]));

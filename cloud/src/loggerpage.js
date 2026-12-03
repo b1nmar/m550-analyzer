@@ -17,7 +17,7 @@
  */
 
 import { estimateRates } from "./estimate.js";
-import { BOARD_NEEDS, neverChanged, PER_DRIVE, PER_DRIVE_RE, perDrive, UNDECODABLE, VALUE_KEEP,
+import { BOARD_NEEDS, BOARD_NEEDS_RE, boardNeed, neverChanged, PER_DRIVE, PER_DRIVE_RE, perDrive, UNDECODABLE, VALUE_KEEP,
   valueKept } from "./logger.js";
 import { FILL_MIN_L } from "./tanks.js";
 import { displayUnit } from "./units.js";
@@ -265,6 +265,8 @@ var __name = function (fn) { return fn; };
 ${estimateRates.toString()}
 var PER_DRIVE = ${JSON.stringify(PER_DRIVE)}, PER_DRIVE_RE = ${PER_DRIVE_RE.toString()};
 var UNDECODABLE = ${JSON.stringify([...UNDECODABLE])}, BOARD_NEEDS = ${JSON.stringify(BOARD_NEEDS)};
+var BOARD_NEEDS_RE = [${BOARD_NEEDS_RE.map(([re, t]) => "[" + re.toString() + "," + JSON.stringify(t) + "]").join(",")}];
+${boardNeed.toString()}
 ${perDrive.toString()}
 var VALUE_KEEP = ${JSON.stringify(VALUE_KEEP)};
 ${valueKept.toString()}
@@ -313,7 +315,7 @@ var UNITS = "__UNITS__";
   // least its tier there (logger.js tiersFor).
   function effective(it) {
     if (it.status === "absent" || UNDECODABLE.indexOf(it.key) >= 0) return "off";
-    var tier = edit.tiers[it.name] || inherited(it), need = BOARD_NEEDS[it.name];
+    var tier = edit.tiers[it.name] || inherited(it), need = boardNeed(it.name);
     return need && TIERS.indexOf(need) < TIERS.indexOf(tier) ? need : tier;
   }
   function isDirty() { return edit && JSON.stringify({ r: edit.rest, t: edit.tiers }) !== savedJson; }

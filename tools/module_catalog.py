@@ -326,6 +326,35 @@ def dme(prg):
           % (DME_ENUMS, tables_n, enum_rows, FREEZE, fields))
 
 
+# The DME's battery records (its energy management's, from the battery
+# sensor): records of several values, so the DME's own catalog (single
+# values) leaves them out; read as a module catalog on the master DME. The
+# battery before each engine start can't be read on this car (the board
+# powers up with it, the engine already running by its first read), but
+# the DME keeps each start's voltage dip, the charge and its history, the
+# current drawn while parked, the battery's ageing and the sensor's own
+# voltage, current and temperature.
+DME_BATTERY = ("DME_BATTERY", "0x12", "DME_")
+DME_BATTERY_DIDS = ("0x40AB", "0x40AC", "0x40AD", "0x40AE", "0x40B5", "0x40B7", "0x40C4",
+                    "0x40C6")
+
+
+def dme_battery(prg):
+    """DME_BATTERY_measurements.csv from the DME's file: DME_BATTERY_DIDS' fields."""
+    name, module, prefix = DME_BATTERY
+    tabs = tables(deobfuscate(prg))
+    head, funcs = tabs["SG_FUNKTIONEN"]
+    did = head.index("ID")
+    wanted = {d.upper() for d in DME_BATTERY_DIDS}
+    tabs = dict(tabs, SG_FUNKTIONEN=(head, [f for f in funcs if f[did].upper() in wanted]))
+    rows, enums = build(tabs, name, module, prefix)
+    write_csv(os.path.join(DATA, "%s_measurements.csv" % name), HEADER, rows)
+    write_csv(os.path.join(DATA, "%s_enum_tables.csv" % name),
+              ["table_name", "value", "text_de", "text_en"], enums, dicts=False)
+    print("%s %s  %d channels from %d identifiers" % (name, module, len(rows),
+                                                      len({r["ID"] for r in rows})))
+
+
 def freeze_key(path):
     """The module file key of a .prg path, for --freeze."""
     base = os.path.basename(path).lower()
@@ -499,6 +528,10 @@ def main(argv=None):
     # --dme dme8ff_r.prg: rewrite the DME's value tables and snapshot fields.
     if argv[:1] == ["--dme"] and len(argv) == 2:
         dme(argv[1])
+        return
+    # --dme-battery dme8ff_r.prg: the DME's battery records as a catalog.
+    if argv[:1] == ["--dme-battery"] and len(argv) == 2:
+        dme_battery(argv[1])
         return
     # --catalogs-only: rewrite the measurement catalogs, leave the enum
     # tables and the shared fault texts alone.

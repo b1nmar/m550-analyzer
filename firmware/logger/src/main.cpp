@@ -1037,6 +1037,14 @@ static const uint32_t REST_MAGIC = 0x42415454;
 static RTC_NOINIT_ATTR RestBattery restKept;
 static std::atomic<double> restV{NAN};       // this boot's, or the boot's before the reset
 static uint32_t restBoot = 0;                // which boot read it
+// The first read once the car answers, before anything else is asked (the
+// second DME's connection, the selector, the drive's setup): when it
+// answered, and the battery and engine speed then. In the drive's notes
+// ("car answered 11.8 s after boot: battery 12.31 V, engine 0 rpm"), so
+// they show how close to the start the board gets; on this car the board
+// powers up with it and the engine was running by its first read (Dec).
+static uint32_t carFoundMs = 0;
+static double firstBattery = NAN, firstRpm = NAN;
 
 static void restRead(double v) {
   restV = v;
@@ -1201,6 +1209,18 @@ static void startDrive() {
            (unsigned)table.channels.size(), from.c_str(),
            !timeKnown() ? "; clock unknown" : clockFromCar ? "; clock from the car" : "");
   addNote(start);
+  if (carFoundMs) {
+    char found[120];
+    int n = snprintf(found, sizeof(found), "car answered %.1f s after boot", carFoundMs / 1000.0f);
+    if (!isnan(firstBattery) && n > 0 && n < (int)sizeof(found)) {
+      n += snprintf(found + n, sizeof(found) - n, ": battery %.2f V", firstBattery);
+    }
+    if (!isnan(firstRpm) && n > 0 && n < (int)sizeof(found)) {
+      snprintf(found + n, sizeof(found) - n, ", engine %.0f rpm", firstRpm);
+    }
+    addNote(found);
+    carFoundMs = 0;                          // once a find: a drive after parking has none
+  }
   if (!isnan(restV.load())) {
     char rest[80];
     snprintf(rest, sizeof(rest), "battery before start %.2f V%s", restV.load(),
@@ -4769,14 +4789,27 @@ void loop() {
       // last one first, then ask (discovery reaches it by the subnet broadcast).
       bool connected = rememberCar(false) && connectOne(tMain, mainClient, hsfz::TESTER, 1000);
       if (!connected && !(discover() && connectOne(tMain, mainClient, hsfz::TESTER, 3000))) break;
-      if (needBank2() && !connectOne(tBank2, bank2Client, hsfz::TESTER_BANK2, 3000)) {
-        out.println("[car] second connection refused (another tool holds it?); bank 2 skipped");
-      }
       uint8_t tp[] = {0x3E, 0x00};
       if (mainClient->request(hsfz::DME_MASTER, tp, 2, rx, sizeof(rx), REQUEST_MS).result !=
           hsfz::OK) {
         disconnectCar();
         break;
+      }
+      // The battery and the engine speed first, before the second DME's
+      // connection or anything else: the nearer the start, the likelier the
+      // engine is still off.
+      carFoundMs = millis();
+      pollParked(true, true);
+      firstBattery = live(BATTERY);
+      firstRpm = live(RPM);
+      if (!isnan(firstBattery) && firstBattery > 5 && firstBattery < 20 && !isnan(firstRpm) &&
+          firstRpm < STOPPED_RPM) {
+        restRead(firstBattery);
+      }
+      out.printf("[car] first read %u ms after boot: battery %.2f V, engine %.0f rpm\n",
+                 (unsigned)carFoundMs, firstBattery, firstRpm);
+      if (needBank2() && !connectOne(tBank2, bank2Client, hsfz::TESTER_BANK2, 3000)) {
+        out.println("[car] second connection refused (another tool holds it?); bank 2 skipped");
       }
       out.printf("[car] %s%s%s (%u ms after boot)\n", carIp.toString().c_str(),
                  vin[0] ? " VIN " : "", vin, (unsigned)millis());

@@ -14,7 +14,8 @@ SPEED = (0x63, 0xD030)
 
 def test_every_module_catalog_loaded():
     modules = {int(r["MODULE"], 16) for r in CAT.values()}
-    assert modules == set(core.MODULE_LABELS)
+    # DME_BATTERY: the master DME's battery records, labelled as the DME.
+    assert modules == set(core.MODULE_LABELS) | {core.DME_MASTER}
 
 
 def test_new_module_channels_exist():

@@ -197,6 +197,15 @@ before, ended by a reset)"), until the engine is seen running. The cloud
 uses it for Health's "Battery before start" when no log caught the wait
 with the ignition on.
 
+On this car the board powers up with the car and the engine is running by
+its first read (December), so that reading rarely comes. The battery and
+engine speed are the first thing asked once the car answers, before the
+second DME's connection, and the drive's notes say when and what they
+were ("car answered 11.8 s after boot: battery 12.31 V, engine 0 rpm").
+What the car keeps of its battery comes from the DME instead: each engine
+start's voltage dip, the charge, the current drawn parked and the ageing
+(n63read's `DME_BATTERY` catalog), read once a drive.
+
 How a drive ends (each noted in its last row's Event column, "end: <why>"):
 
 - **Parked:** the selector in P (`EGS_ISTGANG.FAHRSTUFE`) and the engine
