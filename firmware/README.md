@@ -162,7 +162,12 @@ sent; disk: write 8 at 123456"), the Board tab shows it beside the reset,
 and the first drive notes it. `reset` tells the task watchdog (core 0's
 idle task starved 5 s) from the interrupt watchdog. Long card reads on core
 0 (hashing a drive the power cut left open, an upload while not logging)
-rest a tick each 64 KB, which they didn't, for the task watchdog.
+rest a tick each 64 KB, which they didn't, for the task watchdog. The
+drives folder is read by name only (`driveNames`), resting a tick every 32
+entries: opening each entry as it went made FatFS look each name up from
+the folder's start, and on 4-5 Dec, with 330 files waiting, each check-in's
+count of waiting files ran past the watchdog's 5 s. The board restarted
+every minute, before the uploads could shrink the folder, for two days.
 
 If the logging loop stops coming round for 2 minutes (a card or socket call
 that never returns), the check-in task restarts the board, and the next
