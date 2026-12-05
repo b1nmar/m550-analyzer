@@ -1079,18 +1079,29 @@ static const char* resetReason() {
 // logging doesn't wait for it.
 static std::vector<String> leftovers;
 
+// The drives folder's file names, read once by name (readdir, no open of
+// each: see pendingNames in lib/logger/upload.h), resting a tick every
+// DIR_REST_EVERY entries for core 0's idle task. Under the card's lock.
+static std::vector<std::string> driveNames() {
+  std::vector<std::string> names;
+  File dir = SD.open(DRIVES);
+  if (!dir) return names;
+  const size_t skip = strlen(DRIVES) + 1;    // getNextFileName gives "/drives/name"
+  bool isDir = false;
+  for (unsigned seen = 1;; seen++) {
+    String path = dir.getNextFileName(&isDir);
+    if (!path.length()) break;
+    if (!isDir && path.length() > skip) names.emplace_back(path.c_str() + skip);
+    if (seen % DIR_REST_EVERY == 0) vTaskDelay(1);
+  }
+  dir.close();
+  return names;
+}
+
 static void listLeftovers() {
   std::lock_guard<std::recursive_mutex> g(sdLock);
   if (!SD.exists(DRIVES)) SD.mkdir(DRIVES);
-  File dir = SD.open(DRIVES);
-  for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
-    String name = f.name();
-    f.close();
-    if (name.endsWith(".csv") && !SD.exists(String(DRIVES) + "/" + name + ".done")) {
-      leftovers.push_back(name);
-    }
-  }
-  dir.close();
+  for (const std::string& name : leftoverNames(driveNames())) leftovers.push_back(name.c_str());
 }
 
 // Mount the card: at boot, and again while looking for the car if it
@@ -2314,18 +2325,15 @@ struct PacedFile : Stream {
 
 // Finished files (those with a .done), oldest name first.
 static std::vector<String> pending() {
-  std::vector<String> names;
-  std::lock_guard<std::recursive_mutex> g(sdLock);
-  File dir = SD.open(DRIVES);
-  if (!dir) return names;
-  for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
-    String name = f.name();
-    f.close();
-    if (name.endsWith(".csv.done")) names.push_back(name.substring(0, name.length() - 5));
+  std::vector<std::string> names;
+  {
+    std::lock_guard<std::recursive_mutex> g(sdLock);
+    names = pendingNames(driveNames());
   }
-  dir.close();
-  std::sort(names.begin(), names.end(), [](const String& a, const String& b) { return a < b; });
-  return names;
+  std::vector<String> out;
+  out.reserve(names.size());
+  for (const std::string& n : names) out.push_back(n.c_str());
+  return out;
 }
 
 // One file's upload: sent, or a problem with this file (the next is tried),
@@ -3770,13 +3778,18 @@ static void commandList() {
     File d = SD.open(c.arg.c_str());
     if (d && d.isDirectory()) {
       folder = true;
+      // Each entry opened for its size: a pass over the folder each (see
+      // pendingNames), so a rest every few for core 0's idle task.
       for (File f = d.openNextFile(); f; f = d.openNextFile()) {
         count++;
         entries.push_back({f.name(), f.isDirectory() ? 0 : (uint64_t)f.size(), f.isDirectory()});
         f.close();
         if (entries.size() >= LISTING_MAX) break;
+        if (count % 8 == 0) vTaskDelay(1);
       }
-      while (d.getNextFileName().length()) count++;   // the rest, counted only
+      for (bool isDir = false; d.getNextFileName(&isDir).length();) {   // the rest, counted only
+        if (++count % DIR_REST_EVERY == 0) vTaskDelay(1);
+      }
     }
     if (d) d.close();
     sizeMb = SD.cardSize() / 1e6;

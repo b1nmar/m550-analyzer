@@ -8,7 +8,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
+#include <set>
 #include <string>
+#include <vector>
 
 namespace logger {
 
@@ -27,6 +30,42 @@ inline bool parseDone(const std::string& line, Done& d) {
   d.size = size;
   return true;
 }
+
+// The drives folder is read once, by name only (readdir), and these sort the
+// names out. Opening each entry as it went (openNextFile) made FatFS look
+// the name up from the folder's start, a pass over the folder for each file:
+// with 330 files waiting (4-5 Dec, uploads failing) a check-in's pending()
+// read the folder's sectors some 10,000 times on core 0 without a rest, the
+// task watchdog restarted the board before the uploads could shrink it, and
+// it did so every minute for two days.
+inline bool nameEndsWith(const std::string& s, const char* tail) {
+  size_t n = strlen(tail);
+  return s.size() >= n && s.compare(s.size() - n, n, tail) == 0;
+}
+
+// Finished files waiting to go up (those with a .done), oldest name first.
+inline std::vector<std::string> pendingNames(const std::vector<std::string>& names) {
+  std::vector<std::string> out;
+  for (const std::string& n : names) {
+    if (nameEndsWith(n, ".csv.done")) out.push_back(n.substr(0, n.size() - 5));
+  }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+// Files a power cut left open: a .csv without its .done, in folder order.
+inline std::vector<std::string> leftoverNames(const std::vector<std::string>& names) {
+  std::set<std::string> all(names.begin(), names.end());
+  std::vector<std::string> out;
+  for (const std::string& n : names) {
+    if (nameEndsWith(n, ".csv") && !all.count(n + ".done")) out.push_back(n);
+  }
+  return out;
+}
+
+// A walk of a folder rests a tick every DIR_REST_EVERY entries, for core 0's
+// idle task (the task watchdog's 5 s), as long card reads do every 64 KB.
+static const unsigned DIR_REST_EVERY = 32;
 
 enum UploadStep {
   UPLOAD_BAD_DONE,   // no .done line worth the name: the file hashed again

@@ -936,6 +936,27 @@ static void test_upload_rules() {
   CHECK(!uploadAccepted(-1, "", sha));
 }
 
+static void test_drive_folder_names() {
+  // The folder as readdir gives it: no order, sweeps and faults beside drives.
+  const std::vector<std::string> names = {
+      "2026-12-04_13-29-55.csv",          "2026-12-04_13-29-55.csv.done",
+      "2026-12-03_19-16-53.sweep.csv",    "2026-12-03_19-16-53.sweep.csv.done",
+      "2026-12-05_09-00-00.csv",          // left open by a power cut
+      "2026-12-04_13-29-55.faults.csv",   "2026-12-04_13-29-55.faults.csv.done",
+      "2026-12-05_09-00-00.faults.csv",   // and its faults
+      "beats.jsonl",                       "note.done",   // not drive files
+      "x.csv.done",                        // a .done whose file is gone: still waiting
+  };
+  std::vector<std::string> want = {"2026-12-03_19-16-53.sweep.csv", "2026-12-04_13-29-55.csv",
+                                   "2026-12-04_13-29-55.faults.csv", "x.csv"};
+  CHECK(pendingNames(names) == want);              // oldest name first
+  want = {"2026-12-05_09-00-00.csv", "2026-12-05_09-00-00.faults.csv"};
+  CHECK(leftoverNames(names) == want);             // folder order
+  CHECK(pendingNames({}).empty() && leftoverNames({}).empty());
+  CHECK(leftoverNames({".csv"}).size() == 1 && pendingNames({".csv.done"}).size() == 1);
+  CHECK(!nameEndsWith("csv", ".csv") && nameEndsWith("a.csv", ".csv"));
+}
+
 static std::string batchOf(const std::string& file, size_t max, uint32_t& used, size_t& count,
                            size_t piece = 7) {
   BeatBatch b(max);
@@ -1268,6 +1289,7 @@ static const struct { const char* name; void (*fn)(); } tests[] = {
   {"ota_start", test_ota_start},
   {"backoff", test_backoff},
   {"upload_rules", test_upload_rules},
+  {"drive_folder_names", test_drive_folder_names},
   {"kept_beats", test_kept_beats},
   {"car_clock", test_car_clock},
   {"burst", test_burst},
