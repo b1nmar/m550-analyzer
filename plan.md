@@ -16,14 +16,14 @@ items name functions or say when they were written.
   writes, resets, DTC clears and routines are refused. The logger board's
   `hsfz::Client::start()` refuses the same way (`firmware/test/host_test.cpp`).
   Nothing in this plan widens that set.
-- **Tests (6 Nov):** the app 647 (31 Oct), the Worker 128 (`cloud/test`), the
-  firmware's host tests 33 (logger) and 16 (HSFZ). Coverage was last measured
+- **Tests (5 Dec):** the app 647 (31 Oct), the Worker 128 (`cloud/test`, 6
+  Nov), the firmware's host tests 34 (logger) and 16 (HSFZ). Coverage was last measured
   at 0.3.8 (85%).
-- **Live (5 Nov):** Worker version `e05930a9` (#157, imperial or metric
-  units on the logger pages) on m550.trulock.com; firmware
-  `20261105-0408-48b755d` (#153, a failed download says why; it carries
-  #152's Wi-Fi list), published and running on the board since 4 Nov,
-  10:11 pm CST (installed idle on Wi-Fi, kept on its first check-in).
+- **Live (5 Dec):** Worker version `dc092633` (deployed 2 Dec) on
+  m550.trulock.com; firmware `20261206-0320-531fbea` (#167, the drives
+  folder read by name), published and running on the board since 5 Dec,
+  9:22 pm CST (flashed by USB at the published version, so it stays on
+  the update track).
 - **On the car:** only the DME catalog has been checked. The other 11 module
   catalogs, the head-unit GPS layout, and the logging rate with module channels
   added are still unverified (`docs/in-car-checklist.md`).
@@ -849,10 +849,44 @@ after the first week of drives, and what's left.
       150 up to date, and a sweep's inserts pause 250 ms apart. Deployed
       1 Dec (#162). To do: check the first drive after it uploads its sweep
       in one try, with no overload in the Worker's logs.
-- [ ] **The card in the car is failing (30 Nov):** the two evening drives
-      had a write the card said it took but didn't keep, two failed writes
-      (the file opened again) and a read that took 4 tries (944 ms). The
-      firmware copes, but replace the card with a new, good one.
+- [x] **The card in the car is failing (30 Nov, replaced 5 Dec):** the two
+      evening drives had a write the card said it took but didn't keep, two
+      failed writes (the file opened again) and a read that took 4 tries
+      (944 ms). On the bench on 5 Dec the old 16 GB card failed its first
+      mount at most boots ("Card Failed! cmd: 0x00", in on the 10 s retry)
+      and had 35 failed and 22 retried sector reads in 4 hours, though a PC
+      read all its files cleanly. Replaced with an 8 GB card (7,347 MB
+      free), taken without a restart.
+- [x] **A watchdog restart every minute for two days (4-5 Dec, #167):** from
+      boot 632 (4 Dec) to 739 the task watchdog restarted the board about
+      once a minute, `reset_where` always "beat: check-in made; disk: read 1
+      at 39xx", a band of sectors that was the drives folder. `pending()`
+      walked it with `openNextFile()`, which opens each entry by path, and
+      FatFS looks each name up from the folder's start: a pass over the
+      folder per file. With 330 files waiting (165 drives, sweeps and fault
+      files and their `.done`s from 3-4 Dec) a check-in did about 10,000
+      sector reads on core 0 without a rest. It restarted before the
+      uploads could shrink the folder, so it never came out of it. Now one
+      `readdir` pass by name (`driveNames`, a tick's rest every 32 entries)
+      and `pendingNames` / `leftoverNames` in `lib/logger/upload.h` (host
+      test `drive_folder_names`). On the bench with the old card all 165
+      files went up (153 in one boot of 4 h 12 min without a restart). A
+      `.done` file means waiting to go up, not sent: a sent file loses
+      both.
+- [ ] **A crash in the upload's DNS lookup (5 Dec):** "assert failed:
+      udp_new_ip_type ... Required to lock TCPIP core", from `tlsConnect`
+      (`tls.connect` → `NetworkManager::hostByName` → lwIP's DNS → `udp_new`)
+      in the upload task. Inside the Arduino core (3.3.12) and lwIP, not the
+      logger's code. Seen 26 Nov (boot 557) and three times on 5 Dec (boots
+      720, 742, 744), twice in the first minutes of uploading the backlog.
+      Look for the core's fix, or resolve the Worker's host where the TCP/IP
+      core lock is held.
+- [ ] **A watchdog in an upload on a slow card (5 Dec):** boot 745, 84 s up,
+      "upload: send 2026-12-03_19-17-55.sweep.csv", no disk read in
+      progress, on the old card. The SD driver's waits (`sdWait`,
+      `sdReadBytes`) spin for up to 500 ms a try without yielding, so a run
+      of failing reads can starve core 0 between `PacedFile`'s 64 KB rests.
+      Seen once; watch `reset_where` on the new card.
 - [ ] **An update's download during a drive can't get TLS memory (30 Nov):**
       "download of 20261130-1330-84e035e failed: can't connect; TLS: SSL -
       Memory allocation failed" while logging; it came at the next look
