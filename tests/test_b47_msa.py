@@ -44,3 +44,30 @@ def test_interrupted_preserves_results():
     assert result["records"][2]["nrc"] == "0x31"
     assert result["records"][-1]["status"] == "connection_lost"
     assert len(calls) == 5
+
+
+@pytest.mark.parametrize(("reply", "status"), [
+    (b"\x7e\x00", "positive"),
+    (core.NegativeResponse(0x3E, 0x11), "negative"),
+    (core.HsfzTimeout("timeout"), "no_answer"),
+])
+def test_presence_then_identity_on_same_link(reply, status):
+    tester = Mock()
+    tester.request.side_effect = [reply]
+    tester.read_did.side_effect = core.HsfzTimeout("timeout")
+    result = app.collect_msa(tester)
+    assert [call[0] for call in tester.mock_calls] == ["request", "read_did"]
+    tester.request.assert_called_once_with(0x12, b"\x3e\x00", retries=0)
+    assert result["presence"]["status"] == status
+    if status == "negative":
+        assert result["presence"]["nrc"] == "0x11"
+    assert result["records"][0]["status"] == "no_answer"
+    assert result["status"] == "unavailable"
+
+
+def test_connection_lost_during_presence_stops():
+    tester = Mock()
+    tester.request.side_effect = core.ConnectionLost("closed")
+    result = app.collect_msa(tester)
+    assert result["presence"]["status"] == "connection_lost"
+    tester.read_did.assert_not_called()

@@ -143,6 +143,20 @@ MSA_COUNTERS = {
 def collect_msa(tester):
     """Identify the DDE, then read the current status words and energy counters once."""
     section = {"module": "0x12", "records": [], "status": "unavailable"}
+    # Keep both observations on one HSFZ connection. A negative UDS reply
+    # confirms communication, but does not identify the ECU variant.
+    try:
+        reply = tester.request(0x12, bytes.fromhex("3E00"), retries=0)
+        section["presence"] = {"status": "positive" if reply == b"\x7e\x00" else "invalid_reply"}
+    except core.NegativeResponse as exc:
+        section["presence"] = {"status": "negative", "nrc": f"0x{exc.code:02X}"}
+    except core.HsfzTimeout:
+        section["presence"] = {"status": "no_answer"}
+    except (core.ConnectionLost, OSError):
+        section["presence"] = {"status": "connection_lost"}
+        return section
+    except core.HsfzError as exc:
+        section["presence"] = {"status": "protocol_error", "detail": str(exc)}
     requests = [(0xF150, "Identificación de la variante DDE"),
                 (0x58B4, "Estado actual MSA asociado al conductor"),
                 (0x58B5, "Estado actual MSA asociado al sistema"),
@@ -280,9 +294,12 @@ def main():
         output.write("\n")
     if args.start_stop:
         msa = report.get("start_stop", {})
+        presence = msa.get("presence", {})
+        print("0x12 presencia (3E 00):", presence.get("status", "sin consultar"),
+              presence.get("nrc", presence.get("detail", "")))
         print("DDE:", msa.get("variant") or "sin identificar")
         for row in msa.get("records", []):
-            print(row["did"], row["label"], row["status"], row.get("raw_hex", ""))
+            print(row["did"], row["label"], row["status"], row.get("nrc", row.get("index", row.get("raw_hex", ""))))
             for event in row.get("events", []):
                 print(f"  Reducción de consumo: {event['day']:02d}/{event['month']:02d} (sin año)")
             if "registered_changes" in row:

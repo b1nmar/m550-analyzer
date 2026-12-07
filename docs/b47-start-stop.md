@@ -22,3 +22,9 @@ Fuentes de las definiciones y del reconocimiento de variantes:
 - [D70BX7A0](https://github.com/emdzej/ediabasx-docs-sgbd/blob/b644de8fbfbb4b207f57794e3c7894dc1dc58627/docs/sgbd/d70bx7a0.md)
 - [D75BX7A0](https://github.com/emdzej/ediabasx-docs-sgbd/blob/b644de8fbfbb4b207f57794e3c7894dc1dc58627/docs/sgbd/d75bx7a0.md)
 - [Índices SGBD](https://github.com/alexp50/bmw-apps/blob/7302c222e5a5767cbc55d743803ba09e4aac20b6/apps/dpf_monitor/catalog.js)
+
+En r4, el lector envía primero una consulta de presencia (3E 00) a 0x12.
+El JSON conserva la respuesta positiva, negativa con su NRC, el timeout o
+el error de transporte en `start_stop.presence`. Luego lee F150 en la misma
+conexión, salvo si esta se ha perdido. Un acuse de la pasarela HSFZ por sí
+solo no cuenta como respuesta de la centralita.
