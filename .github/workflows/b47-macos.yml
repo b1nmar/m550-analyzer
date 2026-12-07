@@ -1,0 +1,35 @@
+name: B47 battery macOS ARM64
+on:
+  push:
+    branches:
+      - feature/b47-battery-diagnostics
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: arm64
+      - name: Install build tools
+        run: python -m pip install . pyinstaller
+      - name: Build native standalone executable
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --target-architecture arm64 --name g30-battery --add-data 'src/n63read/data:n63read/data' src/n63read/b47_battery.py
+          file dist/g30-battery
+          dist/g30-battery --help
+          mkdir -p package
+          cp dist/g30-battery package/
+          cd package
+          shasum -a 256 g30-battery > SHA256SUMS.txt
+          zip -9 ../g30-battery-macos-arm64.zip g30-battery SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g30-battery-macos-arm64
+          path: g30-battery-macos-arm64.zip
+          if-no-files-found: error
