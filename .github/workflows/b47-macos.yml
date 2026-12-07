@@ -33,7 +33,7 @@ jobs:
           shasum -a 256 -c SHA256SUMS.txt
           python ../tools/b47_build_sbom.py > build-sbom.json
           zip -9 ../g30-battery-macos-arm64.zip g30-battery SHA256SUMS.txt build-sbom.json
-      - uses: actions/attest-build-provenance@43d14bc2b83dec42d39ecae14e916627a18bb661 # v3
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
           subject-path: g30-battery-macos-arm64.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
