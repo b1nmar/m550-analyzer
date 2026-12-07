@@ -611,3 +611,17 @@ truth. To fix a translation, add the term to the glossary and run
 ## License
 
 MIT for the code.
+
+### Fork BMW 520d G30 B47 (2018)
+
+El ejecutable para Mac con Apple Silicon está en fase de validación. La prueba
+local sin coche es `./g30-battery --selftest`. Comprueba ocho registros de batería,
+un texto de avería y un campo de instantánea. La compilación incluye una suma
+SHA-256, verificable con `shasum -a 256 -c SHA256SUMS.txt`. La revisión de seguridad
+sigue abierta. Utiliza un entorno aislado para validar el paquete.
+
+Las lecturas de la batería de 12 V son provisionales. El estado de la pila del
+mando es una cuestión independiente. El informe no determina la causa de la
+inhibición del Start/Stop. El sondeo identifica las unidades que responden en
+ese momento. Revisa el JSON antes de compartirlo en privado y evita subirlo al
+repositorio. Las pruebas físicas del B47 están pendientes.

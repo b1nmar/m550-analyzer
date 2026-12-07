@@ -6,30 +6,37 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  id-token: write
+  attestations: write
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
-          python-version: '3.12'
+          python-version: '3.12.12'
           architecture: arm64
       - name: Install build tools
-        run: python -m pip install . pyinstaller
+        run: python -m pip install --require-hashes --only-binary=:all: -r .github/b47-build-requirements.txt
       - name: Build native standalone executable
         run: |
-          python -m PyInstaller --noconfirm --clean --onefile --target-architecture arm64 --name g30-battery --add-data 'src/n63read/data:n63read/data' src/n63read/b47_battery.py
-          file dist/g30-battery
+          python -m PyInstaller --paths src --noconfirm --clean --onefile --target-architecture arm64 --name g30-battery --add-data 'src/n63read/data:n63read/data' src/n63read/b47_battery.py
+          test "$(lipo -archs dist/g30-battery)" = arm64
           dist/g30-battery --help
           dist/g30-battery --selftest
           mkdir -p package
           cp dist/g30-battery package/
           cd package
           shasum -a 256 g30-battery > SHA256SUMS.txt
-          zip -9 ../g30-battery-macos-arm64.zip g30-battery SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
+          shasum -a 256 -c SHA256SUMS.txt
+          python ../tools/b47_build_sbom.py > build-sbom.json
+          zip -9 ../g30-battery-macos-arm64.zip g30-battery SHA256SUMS.txt build-sbom.json
+      - uses: actions/attest-build-provenance@43d14bc2b83dec42d39ecae14e916627a18bb661 # v3
+        with:
+          subject-path: g30-battery-macos-arm64.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: g30-battery-macos-arm64
           path: g30-battery-macos-arm64.zip
