@@ -19,7 +19,8 @@ jobs:
           python-version: '3.12.12'
           architecture: arm64
       - name: Install build tools
-        run: python -m pip install --require-hashes --only-binary=:all: -r .github/b47-build-requirements.txt
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r .github/b47-build-requirements.txt
       - name: Build native standalone executable
         run: |
           python -m PyInstaller --paths src --noconfirm --clean --onefile --target-architecture arm64 --name g30-battery --add-data 'src/n63read/data:n63read/data' src/n63read/b47_battery.py
