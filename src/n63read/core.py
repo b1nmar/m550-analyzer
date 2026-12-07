@@ -215,7 +215,8 @@ class Hsfz:
     MAX_FRAME = 0x10000
 
     def __init__(self, ip, port=HSFZ_DIAG_PORT, source=TESTER_ADDR, timeout=3.0, *,
-                 trace=None):
+                 trace=None, bind_ip=None):
+        self.bind_ip = bind_ip
         self.ip = ip
         self.port = port
         self.source = source
@@ -240,7 +241,9 @@ class Hsfz:
 
     def connect(self):
         self._t0 = time.time()
-        self.sock = socket.create_connection((self.ip, self.port), timeout=self.timeout)
+        source = (self.bind_ip, 0) if self.bind_ip else None
+        self.sock = socket.create_connection((self.ip, self.port), timeout=self.timeout,
+                                             source_address=source)
         self.sock.settimeout(self.timeout)
         self._note("connected", None, None, None, b"")
 
@@ -318,6 +321,9 @@ class Hsfz:
                 "refusing service 0x%02X - this tool only sends 0x19/0x22/0x3E"
                 % service
             )
+
+        if service == 0x19 and payload[1:2] not in (b"\x02", b"\x04", b"\x06"):
+            raise ValueError("refusing unsupported DTC subfunction")
 
         self._send(target, payload)
         deadline = time.time() + self.timeout * (retries + 1)
@@ -543,6 +549,8 @@ def parse_dtc_records(resp):
 
     Layout: 59 02 <availabilityMask> then 4-byte records: DTC[3] + status[1].
     """
+    if resp[:2] != b"\x59\x02" or len(resp) < 3 or (len(resp) - 3) % 4:
+        raise HsfzError("malformed DTC status response")
     body = resp[3:]
     out = []
     for i in range(0, len(body) - 3, 4):
@@ -1269,7 +1277,7 @@ def wait_for_link_local(timeout=None, step=0.5, addrs=None, sleep=time.sleep):
         sleep(step)
 
 
-def discover(timeout=3.0, bind_ip=None, details=None):
+def discover(timeout=3.0, bind_ip=None, details=None, *, enet_only=False):
     """
     UDP broadcast on 6811 (HSFZ) and 13400 (DoIP, to recognise such a car).
     Returns [(ip, payload_bytes), ...]; reply_protocol(payload) tells which.
@@ -1299,7 +1307,10 @@ def discover(timeout=3.0, bind_ip=None, details=None):
     s.settimeout(timeout)
     probes = [(p, HSFZ_CONTROL_PORT) for p in HSFZ_IDENT_PROBES] + \
         [(DOIP_IDENT_PROBE, DOIP_PORT)]
-    for dest in ("255.255.255.255", "169.254.255.255"):
+    if enet_only:
+        probes = [(p, HSFZ_CONTROL_PORT) for p in HSFZ_IDENT_PROBES]
+    destinations = ("169.254.255.255",) if enet_only else ("255.255.255.255", "169.254.255.255")
+    for dest in destinations:
         for probe, port in probes:
             try:
                 s.sendto(probe, (dest, port))

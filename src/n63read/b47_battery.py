@@ -70,16 +70,29 @@ def collect_faults(tester, section):
     for module in section["modules"]:
         print("Reading faults:", module, flush=True)
         try:
-            rows = core.read_all_faults(tester, [int(module, 16)], details=True)
+            rows = core.read_all_faults(tester, [int(module, 16)], details=True, everything=True,
+                                        names={0x12: "DDE candidate", 0x40: "BDC candidate"})
             for row in rows:
                 if row.get("code") and row.get("status"):
                     row["status_flags"] = core.dtc_status_flags(int(row["status"], 16))
                 if row.get("details"):
-                    row["details"] = json.loads(row["details"])
+                    details = json.loads(row["details"])
+                    row["details"] = {
+                        "snapshot_power_states": [
+                            {"id": field["id"], "value": field["value"]}
+                            for rec in details["snapshots"] for field in rec["fields"]
+                            if field["id"] in (0x1750, 0x1751)
+                        ],
+                        "errors": details["errors"],
+                    }
+                    row.pop("first_km", None)
+                    row.pop("last_km", None)
             section["rows"].extend(rows)
         except (core.HsfzError, OSError) as exc:
             section["errors"].append({"module": module, "phase": "faults",
                                       "error": str(exc)})
+            if isinstance(exc, (core.ConnectionLost, OSError)):
+                break
     section["fault_reads_complete"] = bool(section["modules"]) and not section["errors"] and not any(
         row.get("state", "").startswith(("refused", "no reply"))
         for row in section["rows"])
@@ -98,11 +111,25 @@ def main():
         missing = [key for key in RECORDS if not layouts.get(key)]
         if missing:
             parser.error(f"Missing catalog records: {missing}")
-        print(f"Offline self-test OK: {len(RECORDS)} battery records")
+        if core.load_fault_texts().get("020100", {}).get("text_en") != "Energy-saving mode active":
+            parser.error("Fault text catalog lookup failed")
+        if core.load_freeze_fields().get((None, 0x1700), {}).get("name_de") != "KM_STAND":
+            parser.error("Freeze field catalog lookup failed")
+        print(f"Offline self-test OK: {len(RECORDS)} battery records, fault text and freeze field")
         return 0
+    if not args.bind:
+        adapters = core.link_local(core.local_ipv4s())
+        if len(adapters) != 1:
+            parser.error("Specify --bind with the local ENET adapter address")
+        args.bind = adapters[0]
+    try:
+        if not ipaddress.IPv4Address(args.bind).is_link_local:
+            raise ValueError("use a 169.254.x.x local ENET adapter address")
+    except ValueError as exc:
+        parser.error(str(exc))
     if not args.ip:
-        print("Discovering BMW on ENET (switch off Wi-Fi temporarily)...", flush=True)
-        hits = core.discover(timeout=5.0, bind_ip=args.bind)
+        print("Discovering BMW on ENET...", flush=True)
+        hits = core.discover(timeout=5.0, bind_ip=args.bind, enet_only=True)
         ips = sorted({addr for addr, payload in hits
                       if core.reply_protocol(payload) == "HSFZ"
                       and ipaddress.IPv4Address(addr).is_link_local})
@@ -120,15 +147,17 @@ def main():
         args.out = str(Path.home() / "Desktop" / f"b47-battery-{stamp}.json")
     report = {
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-        "schema_version": 2,
+        "schema_version": 3,
         "fault_scan": {"skipped": args.battery_only},
         "interpretation": "N63/BDC candidate layouts; B47 meanings unverified",
         "records": [],
     }
     try:
-        with core.Hsfz(str(ip), timeout=3.0) as tester:
+        with core.Hsfz(str(ip), timeout=3.0, bind_ip=args.bind) as tester:
             report["records"] = collect(tester, layouts)
-            if not args.battery_only:
+            if any(row["status"] == "connection_lost" for row in report["records"]):
+                report["fault_scan"].update(skipped=True, reason="connection_lost")
+            elif not args.battery_only:
                 collect_faults(tester, report["fault_scan"])
     except (core.HsfzError, OSError) as exc:
         report["connection_error"] = str(exc)
@@ -138,6 +167,7 @@ def main():
     for row in report["records"]:
         print(row["module"], row["did"], row["status"], row["label"])
     print("Report:", args.out)
+    print("Review the local report before sharing privately.")
     print("Candidate values are not validated B47 measurements.")
     return 0 if (any(row["status"] == "ok" for row in report["records"])
                  or report["fault_scan"].get("fault_reads_complete")) else 1
