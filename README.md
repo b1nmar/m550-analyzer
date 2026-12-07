@@ -625,3 +625,17 @@ mando es una cuestión independiente. El informe no determina la causa de la
 inhibición del Start/Stop. El sondeo identifica las unidades que responden en
 ese momento. Revisa el JSON antes de compartirlo en privado y evita subirlo al
 repositorio. Las pruebas físicas del B47 están pendientes.
+
+El barrido abarca 128 direcciones con una espera de 0,5 s por dirección
+silenciosa. El lector deja de iniciar lecturas de averías tras 180 s y permite
+terminar la operación en curso. El modo `--battery-only` omite el barrido.
+Las condiciones previstas para una futura prueba son vehículo estacionado,
+motor parado, contacto dado y batería con carga suficiente.
+
+El punto de entrada B47 importa la biblioteca estándar y `n63read.core`.
+El inicializador del paquete define la versión. El flujo de compilación fija
+las acciones por commit y las dependencias de compilación por versión y hash.
+El inventario CycloneDX describe el entorno Python de compilación. Queda
+pendiente revisar los hooks de PyInstaller y el contenido del ejecutable
+nativo. Los significados de los registros proceden de catálogos N63/BDC y
+requieren confirmación en el B47.

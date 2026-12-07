@@ -7,6 +7,7 @@ import argparse
 from datetime import datetime, timezone
 import ipaddress
 import json
+import time
 from pathlib import Path
 
 from n63read import core
@@ -57,8 +58,18 @@ def collect_faults(tester, section):
     lo, hi = core.SWEEP_RANGE
     section.update(scan_range=[lo, hi], modules=[], rows=[], errors=[],
                    scan_complete=False, fault_reads_complete=False)
+    deadline = time.monotonic() + 180
+
+    def time_remaining(module, phase):
+        if time.monotonic() < deadline:
+            return True
+        section["errors"].append({"module": module, "phase": phase, "error": "scan budget reached"})
+        return False
+
     print("Discovering control units...", flush=True)
     for addr in range(lo, hi + 1):
+        if not time_remaining(f"0x{addr:02X}", "scan"):
+            return
         try:
             if tester.probe(addr, 0.5):
                 section["modules"].append(f"0x{addr:02X}")
@@ -71,6 +82,8 @@ def collect_faults(tester, section):
     fields = core.load_freeze_fields()
     names = {0x12: "DDE candidate", 0x40: "BDC candidate"}
     for module in section["modules"]:
+        if not time_remaining(module, "faults"):
+            return
         print("Reading faults:", module, flush=True)
         try:
             addr = int(module, 16)
@@ -89,6 +102,8 @@ def collect_faults(tester, section):
             for row in rows:
                 if not row["code"] or not core.dtc_failed(int(row["status"], 16)):
                     continue
+                if not time_remaining(module, "details"):
+                    return
                 details = core.fault_details(tester, addr, row["code"], fields)
                 row["details"] = {
                     "snapshot_power_states": [
