@@ -67,27 +67,39 @@ def collect_faults(tester, section):
                                       "error": str(exc)})
             return
     section["scan_complete"] = True
+    texts = core.load_fault_texts()
+    fields = core.load_freeze_fields()
+    names = {0x12: "DDE candidate", 0x40: "BDC candidate"}
     for module in section["modules"]:
         print("Reading faults:", module, flush=True)
         try:
-            rows = core.read_all_faults(tester, [int(module, 16)], details=True, everything=True,
-                                        names={0x12: "DDE candidate", 0x40: "BDC candidate"})
-            for row in rows:
-                if row.get("code") and row.get("status"):
-                    row["status_flags"] = core.dtc_status_flags(int(row["status"], 16))
-                if row.get("details"):
-                    details = json.loads(row["details"])
-                    row["details"] = {
-                        "snapshot_power_states": [
-                            {"id": field["id"], "value": field["value"]}
-                            for rec in details["snapshots"] for field in rec["fields"]
-                            if field["id"] in (0x1750, 0x1751)
-                        ],
-                        "errors": details["errors"],
-                    }
-                    row.pop("first_km", None)
-                    row.pop("last_km", None)
+            addr = int(module, 16)
+            rows = core._module_fault_rows(
+                tester, addr, texts, names, datetime.now(timezone.utc).isoformat(),
+                everything=True, stop_on_disconnect=True)
             section["rows"].extend(rows)
+            for row in rows:
+                if row["code"]:
+                    status = int(row["status"], 16)
+                    row["status_flags"] = core.dtc_status_flags(status)
+                    if status & 0x20 and not status & 0x0F:
+                        row["state"] = "historical"
+                    elif not status & 0x2F:
+                        row["state"] = "unknown"
+            for row in rows:
+                if not row["code"] or not core.dtc_failed(int(row["status"], 16)):
+                    continue
+                details = core.fault_details(tester, addr, row["code"], fields)
+                row["details"] = {
+                    "snapshot_power_states": [
+                        {"id": field["id"], "value": field["value"]}
+                        for rec in details["snapshots"] for field in rec["fields"]
+                        if field["id"] in (0x1750, 0x1751)
+                    ],
+                    "counters": {entry["name"]: entry["value"] for entry in details["extended"]
+                                 if entry["name"] and isinstance(entry["value"], int)},
+                    "errors": details["errors"],
+                }
         except (core.HsfzError, OSError) as exc:
             section["errors"].append({"module": module, "phase": "faults",
                                       "error": str(exc)})

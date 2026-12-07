@@ -810,7 +810,8 @@ def read_all_faults(h, modules, texts=None, names=None, progress=None, everythin
     return rows
 
 
-def _module_fault_rows(h, addr, texts, names, read_at, everything=False):
+def _module_fault_rows(h, addr, texts, names, read_at, everything=False, *,
+                       stop_on_disconnect=False):
     """Fault CSV rows for one module: one per fault, or one saying why none."""
     base = {"read_at": read_at, "module": "0x%02X" % addr,
             "module_name": names.get(addr, ""), "code": "", "status": "",
@@ -820,6 +821,8 @@ def _module_fault_rows(h, addr, texts, names, read_at, everything=False):
     except NegativeResponse as e:
         return [dict(base, state="refused (%s)" % NRC.get(e.code, "nrc 0x%02X" % e.code))]
     except HsfzError as e:
+        if stop_on_disconnect and isinstance(e, ConnectionLost):
+            raise
         return [dict(base, state="no reply (%s)" % e)]
     hidden = 0
     if not everything:
