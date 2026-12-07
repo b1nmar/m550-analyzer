@@ -23,6 +23,7 @@ jobs:
           python -m PyInstaller --noconfirm --clean --onefile --target-architecture arm64 --name g30-battery --add-data 'src/n63read/data:n63read/data' src/n63read/b47_battery.py
           file dist/g30-battery
           dist/g30-battery --help
+          dist/g30-battery --selftest
           mkdir -p package
           cp dist/g30-battery package/
           cd package
