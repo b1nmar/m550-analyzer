@@ -1,4 +1,4 @@
-"""Read-only BMW G30 B47 battery compatibility report.
+"""Read-only BMW G30 B47 battery and control-unit fault report.
 
 Candidate identifiers come from the upstream N63 DME_BATTERY and BDC_G11
 catalogs. A matching response size does NOT prove B47 semantics.
@@ -52,11 +52,45 @@ def collect(tester, layouts):
     return result
 
 
+def collect_faults(tester, section):
+    """Read-only ECU discovery and fault memory, including stored faults."""
+    lo, hi = core.SWEEP_RANGE
+    section.update(scan_range=[lo, hi], modules=[], rows=[], errors=[],
+                   scan_complete=False, fault_reads_complete=False)
+    print("Discovering control units...", flush=True)
+    for addr in range(lo, hi + 1):
+        try:
+            if tester.probe(addr, 0.5):
+                section["modules"].append(f"0x{addr:02X}")
+        except (core.HsfzError, OSError) as exc:
+            section["errors"].append({"module": f"0x{addr:02X}", "phase": "scan",
+                                      "error": str(exc)})
+            return
+    section["scan_complete"] = True
+    for module in section["modules"]:
+        print("Reading faults:", module, flush=True)
+        try:
+            rows = core.read_all_faults(tester, [int(module, 16)], details=True)
+            for row in rows:
+                if row.get("code") and row.get("status"):
+                    row["status_flags"] = core.dtc_status_flags(int(row["status"], 16))
+                if row.get("details"):
+                    row["details"] = json.loads(row["details"])
+            section["rows"].extend(rows)
+        except (core.HsfzError, OSError) as exc:
+            section["errors"].append({"module": module, "phase": "faults",
+                                      "error": str(exc)})
+    section["fault_reads_complete"] = bool(section["modules"]) and not section["errors"] and not any(
+        row.get("state", "").startswith(("refused", "no reply"))
+        for row in section["rows"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ip", help="ENET gateway IPv4 address (default: discover)")
     parser.add_argument("--bind", help="Local ENET adapter IPv4 address")
     parser.add_argument("--selftest", action="store_true", help="Check bundled catalogs offline")
+    parser.add_argument("--battery-only", action="store_true", help="Skip control-unit fault scan")
     parser.add_argument("--out", default=None, help="Report path (default: Desktop)")
     args = parser.parse_args()
     layouts = core.record_layouts(core.load_module_catalogs())
@@ -86,13 +120,16 @@ def main():
         args.out = str(Path.home() / "Desktop" / f"b47-battery-{stamp}.json")
     report = {
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-        "schema_version": 1,
+        "schema_version": 2,
+        "fault_scan": {"skipped": args.battery_only},
         "interpretation": "N63/BDC candidate layouts; B47 meanings unverified",
         "records": [],
     }
     try:
         with core.Hsfz(str(ip), timeout=3.0) as tester:
             report["records"] = collect(tester, layouts)
+            if not args.battery_only:
+                collect_faults(tester, report["fault_scan"])
     except (core.HsfzError, OSError) as exc:
         report["connection_error"] = str(exc)
     with Path(args.out).open("x", encoding="utf-8") as output:
@@ -102,7 +139,8 @@ def main():
         print(row["module"], row["did"], row["status"], row["label"])
     print("Report:", args.out)
     print("Candidate values are not validated B47 measurements.")
-    return 0 if any(row["status"] == "ok" for row in report["records"]) else 1
+    return 0 if (any(row["status"] == "ok" for row in report["records"])
+                 or report["fault_scan"].get("fault_reads_complete")) else 1
 
 
 if __name__ == "__main__":
