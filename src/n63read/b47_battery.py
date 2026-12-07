@@ -54,16 +54,36 @@ def collect(tester, layouts):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ip", required=True, help="ENET gateway IPv4 address")
-    parser.add_argument("--out", default="b47-battery.json")
+    parser.add_argument("--ip", help="ENET gateway IPv4 address (default: discover)")
+    parser.add_argument("--bind", help="Local ENET adapter IPv4 address")
+    parser.add_argument("--selftest", action="store_true", help="Check bundled catalogs offline")
+    parser.add_argument("--out", default=None, help="Report path (default: Desktop)")
     args = parser.parse_args()
+    layouts = core.record_layouts(core.load_module_catalogs())
+    if args.selftest:
+        missing = [key for key in RECORDS if not layouts.get(key)]
+        if missing:
+            parser.error(f"Missing catalog records: {missing}")
+        print(f"Offline self-test OK: {len(RECORDS)} battery records")
+        return 0
+    if not args.ip:
+        print("Discovering BMW on ENET (switch off Wi-Fi temporarily)...", flush=True)
+        hits = core.discover(timeout=5.0, bind_ip=args.bind)
+        ips = sorted({addr for addr, payload in hits
+                      if core.reply_protocol(payload) == "HSFZ"
+                      and ipaddress.IPv4Address(addr).is_link_local})
+        if len(ips) != 1:
+            parser.error("Expected one HSFZ car; check cable/contact or specify --ip")
+        args.ip = ips[0]
     try:
         ip = ipaddress.IPv4Address(args.ip)
         if not ip.is_link_local:
             raise ValueError("use the car's 169.254.x.x ENET address")
     except ValueError as exc:
         parser.error(str(exc))
-    layouts = core.record_layouts(core.load_module_catalogs())
+    if args.out is None:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        args.out = str(Path.home() / "Desktop" / f"b47-battery-{stamp}.json")
     report = {
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "schema_version": 1,
