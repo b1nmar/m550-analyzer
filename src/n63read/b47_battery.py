@@ -4,7 +4,7 @@ Candidate identifiers come from the upstream N63 DME_BATTERY and BDC_G11
 catalogs. A matching response size does NOT prove B47 semantics.
 """
 import argparse
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import ipaddress
 import json
 import time
@@ -125,12 +125,95 @@ def collect_faults(tester, section):
         for row in section["rows"])
 
 
+# The three reviewed diesel SGBDs share these read-only MSA records.
+# See docs/b47-start-stop.md for sources and interpretation limits.
+MSA_VARIANTS = dict.fromkeys(("0F1F70", "0F1F80"), "D75BX7A0")
+MSA_VARIANTS.update(dict.fromkeys(("0F1F90", "0F1FA0"), "D70BX7A0"))
+MSA_VARIANTS.update(dict.fromkeys(("0F1FE8", "0F1FF0", "0F1FF4", "0F1FF8",
+                                   "0F2670", "0F2674", "0F2678", "0F267C"), "D83BX7C0"))
+MSA_COUNTERS = {
+    42: "Carga baja de la batería",
+    43: "Tensión de arranque baja",
+    44: "Temperatura alta de la batería",
+    45: "Consumo eléctrico elevado",
+    53: "Temperatura baja de la batería",
+}
+
+
+def collect_msa(tester):
+    """Identify the DDE, then read the current status words and energy counters once."""
+    section = {"module": "0x12", "records": [], "status": "unavailable"}
+    requests = [(0xF150, "Identificación de la variante DDE"),
+                (0x58B4, "Estado actual MSA asociado al conductor"),
+                (0x58B5, "Estado actual MSA asociado al sistema"),
+                (0x4092, "Historial de inhibiciones eléctricas"),
+                (0x401D, "Fechas de reducción de consumidores eléctricos")]
+    for did, label in requests:
+        row = {"did": f"0x{did:04X}", "label": label}
+        section["records"].append(row)
+        try:
+            raw = tester.read_did(0x12, did, timeout=core.CHECK_TIMEOUT)
+        except (core.ConnectionLost, OSError):
+            row["status"] = "connection_lost"
+            break
+        except core.NegativeResponse as exc:
+            row.update(status="refused", nrc=f"0x{exc.code:02X}")
+        except core.HsfzTimeout:
+            row["status"] = "no_answer"
+        except core.HsfzError:
+            row["status"] = "invalid_reply"
+        else:
+            row["bytes_received"] = len(raw)
+            if did == 0xF150 and len(raw) == 3:
+                row["index"] = raw.hex().upper()
+                section["variant"] = MSA_VARIANTS.get(row["index"])
+                row["status"] = "ok" if section["variant"] else "unsupported_variant"
+                if section["variant"] == "D83BX7C0":
+                    requests.append((0x40AA, "Historial de cambios de batería registrados"))
+            elif did == 0x401D and len(raw) == 29:
+                row.update(status="ok", events=[])
+                for slot in range(4):
+                    day, month, duration = raw[7 * slot:7 * slot + 3]
+                    try:
+                        date(2000, month, day)  # February 29 is valid; the year is absent.
+                    except ValueError:
+                        continue
+                    row["events"].append({"slot": slot + 1, "day": day, "month": month,
+                                          "duration_minutes": duration})
+            elif did == 0x40AA and len(raw) == 9:
+                count = raw[0]
+                row.update(status="ok", registered_changes=None if count == 255 else count)
+                if 0 < count < 255:
+                    km = int.from_bytes(raw[1:3], "big")
+                    day = int.from_bytes(raw[5:7], "big")
+                    row["last_change_km"] = km * 10 if km != 65535 else None
+                    row["last_change_day_counter"] = day if day != 65535 else None
+            elif did in (0x58B4, 0x58B5) and len(raw) == 4:
+                row.update(status="ok", raw_hex=raw.hex())
+            elif did == 0x4092 and len(raw) in (53, 59):
+                row["historical_counts"] = {
+                    cause: raw[pos] if raw[pos] != 255 else None
+                    for pos, cause in MSA_COUNTERS.items() if pos < len(raw)
+                }
+                row["status"] = "ok"
+            else:
+                row["status"] = "unexpected_length"
+        if did == 0xF150 and row["status"] != "ok":
+            break
+    successes = sum(row["status"] == "ok" for row in section["records"][1:])
+    if successes:
+        section["status"] = "complete" if successes == len(requests) - 1 else "partial"
+    return section
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ip", help="ENET gateway IPv4 address (default: discover)")
     parser.add_argument("--bind", help="Local ENET adapter IPv4 address")
     parser.add_argument("--selftest", action="store_true", help="Check bundled catalogs offline")
-    parser.add_argument("--battery-only", action="store_true", help="Skip control-unit fault scan")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--start-stop", action="store_true", help="Read diesel MSA inhibition data only")
+    modes.add_argument("--battery-only", action="store_true", help="Skip control-unit fault scan")
     parser.add_argument("--out", default=None, help="Report path (default: Desktop)")
     args = parser.parse_args()
     layouts = core.record_layouts(core.load_module_catalogs())
@@ -175,22 +258,41 @@ def main():
     report = {
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "schema_version": 3,
-        "fault_scan": {"skipped": args.battery_only},
+        "fault_scan": {"skipped": args.battery_only or args.start_stop},
         "interpretation": "N63/BDC candidate layouts; B47 meanings unverified",
         "records": [],
     }
     try:
         with core.Hsfz(str(ip), timeout=3.0, bind_ip=args.bind) as tester:
-            report["records"] = collect(tester, layouts)
-            if any(row["status"] == "connection_lost" for row in report["records"]):
-                report["fault_scan"].update(skipped=True, reason="connection_lost")
-            elif not args.battery_only:
-                collect_faults(tester, report["fault_scan"])
+            if args.start_stop:
+                report["interpretation"] = "MSA: estados actuales en bruto y contadores históricos por causa."
+                report["start_stop"] = collect_msa(tester)
+            else:
+                report["records"] = collect(tester, layouts)
+                if any(row["status"] == "connection_lost" for row in report["records"]):
+                    report["fault_scan"].update(skipped=True, reason="connection_lost")
+                elif not args.battery_only:
+                    collect_faults(tester, report["fault_scan"])
     except (core.HsfzError, OSError) as exc:
         report["connection_error"] = str(exc)
     with Path(args.out).open("x", encoding="utf-8") as output:
         json.dump(report, output, indent=2, ensure_ascii=False)
         output.write("\n")
+    if args.start_stop:
+        msa = report.get("start_stop", {})
+        print("DDE:", msa.get("variant") or "sin identificar")
+        for row in msa.get("records", []):
+            print(row["did"], row["label"], row["status"], row.get("raw_hex", ""))
+            for event in row.get("events", []):
+                print(f"  Reducción de consumo: {event['day']:02d}/{event['month']:02d} (sin año)")
+            if "registered_changes" in row:
+                print("  Cambios registrados:", row["registered_changes"])
+                print("  Último cambio: km =", row.get("last_change_km"),
+                      "; día interno (origen desconocido) =", row.get("last_change_day_counter"))
+            for cause, count in row.get("historical_counts", {}).items():
+                print("  Historial:", cause, "=", count if count is not None else "sin dato")
+        print("Informe:", args.out)
+        return 0 if msa.get("status") in ("complete", "partial") else 1
     for row in report["records"]:
         print(row["module"], row["did"], row["status"], row["label"])
     print("Report:", args.out)
